@@ -4,6 +4,8 @@
 
 import { createInput } from '../stack/index.js'
 
+const TOUCH_GAIN = 2.4
+
 export function createControls(canvas, touchRoot) {
   const base = createInput(canvas)
   const state = {
@@ -17,6 +19,8 @@ export function createControls(canvas, touchRoot) {
     menuQueued: false,
     lookX: 0,
     lookY: 0,
+    touchX: 0, // finger drags (look side and the fire button), shaped in look()
+    touchY: 0,
     usedTouch: false,
     usedPad: false,
   }
@@ -86,8 +90,8 @@ export function createControls(canvas, touchRoot) {
       // dragging off the fire button also looks around, like most phone shooters
       el.addEventListener('pointermove', (e) => {
         if (b !== 'fire' || !last) return
-        state.lookX += (e.clientX - last.x) * 1.6
-        state.lookY += (e.clientY - last.y) * 1.6
+        state.touchX += e.clientX - last.x
+        state.touchY += e.clientY - last.y
         last = { x: e.clientX, y: e.clientY }
       })
       const up = () => {
@@ -159,7 +163,18 @@ export function createControls(canvas, touchRoot) {
     /** Pixels of look since the last call (mouse, touch drag, fire-button drag, pad). */
     look() {
       const t = base.look()
-      const out = { dx: state.lookX + t.dx * 1.4, dy: state.lookY + t.dy * 1.4, touch: !!(t.dx || t.dy) }
+      let tx = t.dx + state.touchX
+      let ty = t.dy + state.touchY
+      state.touchX = state.touchY = 0
+      if (tx || ty) {
+        // a finger covers far less ground than a mouse: turn harder per pixel,
+        // and harder still on a quick flick, while slow drags stay precise
+        const speed = Math.hypot(tx, ty)
+        const gain = TOUCH_GAIN * (1 + Math.min(1.6, speed / 14))
+        tx *= gain
+        ty *= gain * 0.8
+      }
+      const out = { dx: state.lookX + tx, dy: state.lookY + ty, touch: !!(tx || ty) }
       state.lookX = state.lookY = 0
       return out
     },
