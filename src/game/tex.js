@@ -17,6 +17,9 @@ const hex = (c) => [(c >> 16) & 255, (c >> 8) & 255, c & 255]
 
 /** Add per-pixel brightness noise to what is already painted. */
 function grain(g, w, h, rand, amt, streak = 0) {
+  w = g.canvas.width
+  h = g.canvas.height
+  amt *= style.res > 1 ? 0.75 : 1
   const img = g.getImageData(0, 0, w, h)
   const d = img.data
   let row = 0
@@ -458,19 +461,34 @@ function basePad(g, w, h, col) {
 
 const SIZES = { vaultdoor: 64, ticker: [64, 16], neon: [64, 16], neonNode: [64, 16], base0: 64, base1: 64, flash: 32, spark: 16, hole: 16 }
 
+/**
+ * How textures are drawn. Smooth (the default): painted at 2x and filtered, like
+ * the console's own bilinear filtering. Retro: 1x with hard pixel edges.
+ */
+const style = { res: 2, smooth: true, anisotropy: 4 }
+export function setTextureStyle({ smooth = true, anisotropy = 4 } = {}) {
+  style.smooth = smooth
+  style.res = smooth ? 2 : 1
+  style.anisotropy = anisotropy
+}
+
 /** A cached THREE texture for one of the names above. */
 export function texture(name) {
   if (cache.has(name)) return cache.get(name)
   const paint = PAINT[name] || PAINT.dark
   const size = SIZES[name] || 32
   const [w, h] = Array.isArray(size) ? size : [size, size]
-  const c = canvas(w, h)
+  const k = style.res
+  const c = canvas(w * k, h * k)
   const g = c.getContext('2d', { willReadFrequently: true })
+  g.scale(k, k)
+  g.imageSmoothingEnabled = false
   paint(g, w, h, seeded('tex:' + name))
   const t = new THREE.CanvasTexture(c)
   t.wrapS = t.wrapT = THREE.RepeatWrapping
-  t.magFilter = THREE.NearestFilter
-  t.minFilter = THREE.LinearMipmapNearestFilter
+  t.magFilter = style.smooth ? THREE.LinearFilter : THREE.NearestFilter
+  t.minFilter = style.smooth ? THREE.LinearMipmapLinearFilter : THREE.LinearMipmapNearestFilter
+  t.anisotropy = style.smooth ? style.anisotropy : 1
   t.colorSpace = THREE.SRGBColorSpace
   cache.set(name, t)
   return t

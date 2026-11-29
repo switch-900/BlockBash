@@ -83,10 +83,21 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;color:var(--ink);
 #menu .resume{display:none}#menu.paused .resume{display:inline-block}#menu.paused #go{display:none}
 #load{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;background:#07080b;font-size:12px;pointer-events:auto}
 #load button{font:inherit;font-size:11px;background:none;color:#aaa;border:2px solid #444;padding:8px 14px;cursor:pointer}
+/* phones: keep the HUD clear of the touch buttons and of each other */
+.touch #net{display:none}
+.touch #ammo{left:calc(var(--u)*8);right:auto;text-align:left;bottom:calc(var(--u)*36)}
+.touch #keys{bottom:auto;top:calc(var(--u)*26)}
+#touch [data-b=board],#touch [data-b=menu]{top:calc(var(--u)*24 + 14px);margin-left:0;width:60px}
+#touch [data-b=board]{left:10px}#touch [data-b=menu]{left:78px}
+.portrait #feed{top:calc(var(--u)*24 + 58px)}
+.portrait #touch button{width:52px;height:52px}
+.portrait #touch [data-b=fire]{width:84px;height:84px}
+.rot{display:none;color:var(--or);margin-top:10px}
+@media (orientation:portrait) and (pointer:coarse){.rot{display:block}}
 </style>
 </head>
 <body>
-<div id="wrap" class="scan">
+<div id="wrap">
   <div id="app"></div>
   <div id="hud" class="hidden">
     <div id="scope" class="hidden"></div>

@@ -11,7 +11,7 @@ export const HEIGHT = 1.8
 export const EYE = 1.62
 const GRAVITY = 22
 const CELL = 4 // spatial hash cell, metres
-const SUB = 2.5 // largest quad edge, so vertex lighting has something to work with
+const SUB = 1.5 // largest quad edge, so vertex lighting has something to work with
 
 const snapUniform = { value: new THREE.Vector2(0, 0) }
 /** 0 turns the vertex wobble off; otherwise the grid it snaps to, in pixels. */

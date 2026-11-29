@@ -15,7 +15,7 @@ import { play, initAudio } from './audio.js'
 import { localMesh } from './localmesh.js'
 import { makeBrain, think } from './bots.js'
 import { loadAvatarKit, makeVrmAgent } from './avatar.js'
-import { texture } from './tex.js'
+import { texture, setTextureStyle } from './tex.js'
 import { seeded, clamp, lerp, now, angleDiff, forward, dist3, round, AGENT_NAMES } from './util.js'
 
 const RESPAWN_MS = 3000
@@ -31,9 +31,12 @@ export async function startGame(opts) {
   const wrap = document.getElementById('wrap')
   wrap.classList.toggle('r43', !!opts.r43)
   wrap.classList.toggle('scan', !!opts.lowres)
+  const touchUi = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window
+  wrap.classList.toggle('touch', touchUi)
+  setTextureStyle({ smooth: !opts.lowres })
 
   // ---------------------------------------------------------------- renderer
-  const engine = createEngine({ parent: app, antialias: false, background: def.background, fov: 62, maxDpr: 2 })
+  const engine = createEngine({ parent: app, antialias: !opts.lowres, background: def.background, fov: 62, maxDpr: 2 })
   const { scene, camera, renderer } = engine
   camera.near = 0.05
   camera.far = 240
@@ -47,7 +50,9 @@ export async function startGame(opts) {
     renderer.setSize(w, h)
     camera.aspect = w / h
     camera.updateProjectionMatrix()
-    wrap.style.setProperty('--u', h / 240 + 'px')
+    // HUD unit: one "console pixel", but never so big that text runs off a narrow screen
+    wrap.style.setProperty('--u', Math.max(1.4, Math.min(h / 240, w / 230)) + 'px')
+    wrap.classList.toggle('portrait', h > w)
     setWobble(opts.wobble ? 60 * (w / h) : 0, opts.wobble ? 60 : 0)
   }
   fitRes()
@@ -61,7 +66,6 @@ export async function startGame(opts) {
 
   const hud = createHud()
   const controls = createControls(renderer.domElement, document.getElementById('touch'))
-  const touchUi = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window
   document.getElementById('touch').classList.toggle('hidden', !touchUi)
 
   // ---------------------------------------------------------------- effects
@@ -1013,7 +1017,7 @@ export async function startGame(opts) {
         camera.rotation.set(lerp(me.pitch, -0.25, e), me.yaw, lerp(0, 0.75, e))
       }
       camPos.copy(camera.position)
-      const fov = zoomed ? 62 / WEAPONS[4].zoom : 62
+      const fov = zoomed ? 62 / WEAPONS[4].zoom : baseFov()
       if (camera.fov !== fov) (camera.fov = fov), camera.updateProjectionMatrix()
       hud.scope(zoomed)
 
@@ -1111,6 +1115,13 @@ export async function startGame(opts) {
     syncRemotes(0.1)
     system.update(0.1)
   }, 100)
+
+  function baseFov() {
+    if (camera.aspect >= 1) return 62
+    // portrait: widen the vertical view so the sideways view is not a slit
+    const h = 2 * Math.atan(Math.tan((66 * Math.PI) / 360) / camera.aspect)
+    return Math.min(92, (h * 180) / Math.PI)
+  }
 
   function aimedAt() {
     const eye = eyeOf(me)

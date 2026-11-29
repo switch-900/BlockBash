@@ -7,12 +7,12 @@ A late-90s console-style spy shooter that lives on Bitcoin, built on the Nexus S
 - **Weapons:** fists, the SIGNER .32 pistol, the HASHER SMG, the LEDGER 12G shotgun and the NONCE rifle, which has a scope.
 - **Players:** everyone else appears as the inscribed Satoshi VRM. The legs play walk and run, the upper body plays idleGun, attackGun and reloadGun, and death plays on a takedown. Blocky agents stand in until the avatar loads, or if it cannot be read.
 - **Bots:** they fill the room while you are alone. They see, path over a nav graph built from the map, pick up weapons and armour, and play the key objective. When another player arrives they leave and a fresh match starts.
-- **The look:** 240-line rendering, baked vertex lighting, fog, chunky textures, an optional 4:3 screen and vertex wobble. All textures and sounds are generated in code, so there is nothing to download.
+- **The look:** full-resolution rendering with smoothed edges, textures drawn at twice the resolution and filtered like the console's bilinear filtering, baked vertex lighting and fog. Retro 240-line pixels, vertex wobble and a 4:3 screen are options. All textures and sounds are generated in code, so there is nothing to download.
 - **Size:** the built file is about 39 KB after brotli.
 
 ### Address options
 
-`?map=foundry|vault|exchange|relay` `?mode=ffa|tdm|ctk` `?nick=alice` `?room=code` (a private room) `?bots=0-7` `?go` (skip the menu) `?avatars=0` (blocky agents)
+`?map=foundry|vault|exchange|relay` `?mode=ffa|tdm|ctk` `?nick=alice` `?room=code` (a private room) `?bots=0-7` `?go` (skip the menu) `?avatars=0` (blocky agents) `?lowres=1` (retro 240p) `?wobble=1`
 
 `?mesh=local` tests multiplayer between two tabs of one browser, with no relay.
 

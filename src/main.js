@@ -24,8 +24,8 @@ const settings = {
   room: (params.get('room') || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16),
   bots: Math.max(0, Math.min(7, Number(params.get('bots') ?? 3) || 0)),
   skill: Math.max(0.1, Math.min(1, Number(params.get('skill') ?? 0.55) || 0.55)),
-  lowres: flag('lowres', true),
-  wobble: flag('wobble', true),
+  lowres: flag('lowres', false),
+  wobble: flag('wobble', false),
   r43: flag('r43', false),
   aimAssist: flag('assist', true),
   invert: flag('invert', false),
@@ -67,13 +67,13 @@ function renderMenu() {
       <input type="text" id="room" maxlength="16" value="${esc(settings.room)}" placeholder="PRIVATE ROOM CODE (OPTIONAL)" aria-label="Private room code">
     </div></div>
     <div class="sec"><div class="lbl">OPTIONS</div><div class="row">
-      ${tog('lowres', '240P PIXELS')} ${tog('wobble', 'VERTEX WOBBLE')} ${tog('r43', '4:3 SCREEN')} ${tog('aimAssist', 'AUTO-AIM')} ${tog('invert', 'INVERT LOOK')} ${tog('music', 'MUSIC')} ${tog('avatars', 'SATOSHI AVATARS')}
+      ${tog('lowres', 'RETRO 240P')} ${tog('wobble', 'VERTEX WOBBLE')} ${tog('r43', '4:3 SCREEN')} ${tog('aimAssist', 'AUTO-AIM')} ${tog('invert', 'INVERT LOOK')} ${tog('music', 'MUSIC')} ${tog('avatars', 'SATOSHI AVATARS')}
       <button class="tog" data-bots>BOTS WHEN ALONE: ${settings.bots}</button>
       <button class="tog" data-sens>LOOK SPEED: ${settings.sens.toFixed(1)}</button>
     </div></div>
     <button id="go">DEPLOY</button>
     <div class="row"><button class="tog resume" id="resume">RESUME</button> <button class="tog resume" id="change">CHANGE MISSION</button></div>
-    <div class="foot">MOUSE + WASD · CLICK TO FIRE · RIGHT CLICK / E ZOOM · R RELOAD · 1-5 / WHEEL / Q WEAPONS · SPACE JUMP · TAB SCORES · ESC MENU<br>
+    <div class="foot"><div class="rot">TIP: TURN YOUR PHONE SIDEWAYS FOR THE WIDEST VIEW</div>MOUSE + WASD · CLICK TO FIRE · RIGHT CLICK / E ZOOM · R RELOAD · 1-5 / WHEEL / Q WEAPONS · SPACE JUMP · TAB SCORES · ESC MENU<br>
     PHONE: LEFT THUMB MOVES, RIGHT THUMB LOOKS · GAMEPAD SUPPORTED<br>
     BUILT ON THE NEXUS STACK · PLAYERS MEET OVER LUMAMESH · NO SERVER</div>`
 }
