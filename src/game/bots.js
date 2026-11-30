@@ -53,6 +53,7 @@ export function think(G, a, dt) {
     const eye = { x: pos.x, y: pos.y + EYE, z: pos.z }
     for (const e of G.enemiesOf(a)) {
       if (!e.alive) continue
+      if (t < (e.protectUntil || 0) + 800) continue // leave anyone who has just spawned alone
       const d = dist3(pos, e.body)
       if (d > 48) continue
       const toYaw = Math.atan2(-(e.body.x - pos.x), -(e.body.z - pos.z))
@@ -62,7 +63,7 @@ export function think(G, a, dt) {
       const score = d - (B.target === e ? 6 : 0)
       if (score < bd) (bd = score), (best = e)
     }
-    if (best && best !== B.target) B.reactAt = t + 380 + (1 - B.skill) * 520
+    if (best && best !== B.target) B.reactAt = t + 650 + (1 - B.skill) * 900
     if (best) {
       B.target = best
       B.lastSeen = { x: best.body.x, y: best.body.y, z: best.body.z, t }
@@ -120,17 +121,17 @@ export function think(G, a, dt) {
     const dz = e.z - pos.z
     const d = Math.hypot(dx, dz) || 1
     if (t > B.errUntil) {
-      const err = 0.02 + (1 - B.skill) * 0.12
+      const err = 0.04 + (1 - B.skill) * 0.18 + Math.min(0.08, (B.target.speed || 0) * 0.008)
       B.aimErrX = (B.rand() - 0.5) * err * 2
       B.aimErrY = (B.rand() - 0.5) * err
       B.errUntil = t + 250 + B.rand() * 300
     }
     const wantYaw = Math.atan2(-dx, -dz) + B.aimErrX
     const wantPitch = Math.atan2(e.y + 1.25 - (pos.y + EYE), d) + B.aimErrY
-    turn(a, wantYaw, wantPitch, dt, 4 + B.skill * 6)
+    turn(a, wantYaw, wantPitch, dt, 2.2 + B.skill * 4)
     const w = WEAPONS[a.wi]
     const err = Math.abs(angleDiff(a.yaw, wantYaw - B.aimErrX))
-    if (t > B.reactAt && err < (w.melee ? 0.5 : 0.09 + 0.6 / d)) a.wantFire = true
+    if (t > B.reactAt && err < (w.melee ? 0.5 : 0.06 + 0.4 / d)) a.wantFire = true
     // strafe across the line of fire, close in or back off for the weapon
     if (t > B.strafeUntil) (B.strafe = B.rand() > 0.5 ? 1 : -1), (B.strafeUntil = t + 500 + B.rand() * 900)
     const sx = -dz / d

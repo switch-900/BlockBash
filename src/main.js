@@ -18,6 +18,8 @@ import { createMenu } from './menu.js'
 import { rosterIds } from './game/characters.js'
 
 document.title = GAME.title
+// how good the bots are, and how hard they hit
+const DIFFICULTY = { easy: { skill: 0.2, damage: 0.45 }, normal: { skill: 0.4, damage: 0.65 }, hard: { skill: 0.75, damage: 1 } }
 const params = new URLSearchParams(location.search)
 const pick = (v, list, d) => (list.includes(v) ? v : d)
 const flag = (k, d) => (params.has(k) ? params.get(k) !== '0' : d)
@@ -28,7 +30,7 @@ const settings = {
   nick: (params.get('nick') || 'AGENT ' + AGENT_NAMES[Math.floor(Math.random() * AGENT_NAMES.length)]).toUpperCase().slice(0, 14),
   room: (params.get('room') || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16),
   bots: Math.max(0, Math.min(7, Number(params.get('bots') ?? 3) || 0)),
-  skill: Math.max(0.1, Math.min(1, Number(params.get('skill') ?? 0.55) || 0.55)),
+  difficulty: pick(params.get('difficulty'), ['easy', 'normal', 'hard'], 'normal'),
   lowres: flag('lowres', false),
   wobble: flag('wobble', false),
   r43: flag('r43', false),
@@ -79,7 +81,8 @@ async function deploy() {
   if (ledger.shown) ledger.hide()
   else menu.classList.add('hidden')
   game = {}
-  const g = await startGame({ ...settings, waitFor })
+  const d = DIFFICULTY[settings.difficulty] || DIFFICULTY.normal
+  const g = await startGame({ ...settings, skill: d.skill, botDamage: d.damage, waitFor })
   game = g
   window.__ds = g
   if (!matchMedia('(pointer: coarse)').matches) g.controls.lock()

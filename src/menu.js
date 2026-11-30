@@ -52,6 +52,7 @@ export function createMenu({ root, settings, height, onDeploy }) {
             <div class="lg-notes">
               <button class="lg-note" data-ctl>CONTROLS: ${settings.controls.toUpperCase()}</button>
               <button class="lg-note" data-bots>BOTS WHEN ALONE: ${settings.bots}</button>
+              <button class="lg-note" data-diff>BOTS: ${settings.difficulty.toUpperCase()}</button>
               <button class="lg-note" data-sens>LOOK SPEED: ${settings.sens.toFixed(1)}</button>
               ${check('aimAssist', 'AUTO-AIM')} ${check('invert', 'INVERT LOOK')} ${check('music', 'MUSIC')}
               ${check('avatars', 'SATOSHI VRM')} ${check('lowres', 'RETRO 240P')} ${check('wobble', 'VERTEX WOBBLE')} ${check('r43', '4:3 SCREEN')}
@@ -97,6 +98,7 @@ export function createMenu({ root, settings, height, onDeploy }) {
       if (t.dataset.tog === 'music') setMusic(settings.music)
     } else if (t.hasAttribute('data-ctl')) settings.controls = settings.controls === 'classic' ? 'modern' : 'classic'
     else if (t.hasAttribute('data-bots')) settings.bots = (settings.bots + 1) % 8
+    else if (t.hasAttribute('data-diff')) settings.difficulty = { easy: 'normal', normal: 'hard', hard: 'easy' }[settings.difficulty]
     else if (t.hasAttribute('data-sens')) settings.sens = settings.sens >= 3 ? 0.4 : Math.round((settings.sens + 0.2) * 10) / 10
     else if (t.dataset.ch) {
       const i = ROSTER.findIndex((c) => c.id === settings.character)

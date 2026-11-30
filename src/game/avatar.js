@@ -20,7 +20,6 @@ export const AVATAR = {
   anims: { idle: idleUrl, idleGun: idleGunUrl, walk: walkUrl, run: runUrl, attackGun: attackGunUrl, reloadGun: reloadGunUrl, attack: attackUrl, death: deathUrl },
 }
 
-const LOWER = new Set(['hips', 'leftUpperLeg', 'leftLowerLeg', 'leftFoot', 'leftToes', 'rightUpperLeg', 'rightLowerLeg', 'rightFoot', 'rightToes'])
 const HEIGHT = 1.78
 
 let kitPromise = null
@@ -60,25 +59,6 @@ export function loadAvatarKit(urls = AVATAR) {
   return kitPromise
 }
 
-/** Split a clip into the tracks for the legs (with the hips held in place) or for everything above them. */
-function part(clip, bones, lower) {
-  const tracks = []
-  for (const t of clip.tracks) {
-    const [node, prop] = t.name.split('.')
-    const bone = bones.get(node)
-    if (!bone) continue
-    if (LOWER.has(bone) !== lower) continue
-    if (bone === 'hips' && prop === 'position') {
-      // keep the bounce, drop any drift: the game moves the body
-      const t2 = t.clone()
-      const v = t2.values
-      for (let i = 3; i < v.length; i += 3) (v[i] = v[0]), (v[i + 2] = v[2])
-      tracks.push(t2)
-    } else tracks.push(t)
-  }
-  return new THREE.AnimationClip(clip.name + (lower ? ':legs' : ':upper'), clip.duration, tracks)
-}
-
 /** One Satoshi for one player. Same interface as makeAgent() in models.js. */
 export async function makeVrmAgent(kit, team) {
   const gltf = await kit.loader.parseAsync(kit.buf.slice(0), '')
@@ -107,54 +87,53 @@ export async function makeVrmAgent(kit, team) {
     for (const m of [].concat(o.material || [])) if (m.color && !mats.some((x) => x.m === m)) mats.push({ m, c: m.color.clone() })
   })
 
-  // bones by node name, and which ones the clips drive
   const H = vrm.humanoid
-  const bones = new Map()
-  for (const name of Object.keys(H.humanBones || {})) {
-    const n = H.getNormalizedBoneNode(name)
-    if (n) bones.set(n.name, name)
-  }
-  const node = (name) => H.getNormalizedBoneNode(name)
   const mixer = new THREE.AnimationMixer(vrm.scene)
   const clips = {}
   for (const [name, anim] of Object.entries(kit.anims)) clips[name] = kit.animMod.createVRMAnimationClip(anim, vrm)
+  const node = (name) => H.getNormalizedBoneNode(name)
+  const hipsName = node('hips')?.name
+
+  // Whole-body clips only, each played exactly as it was made: no mixing of a
+  // legs clip with a different upper-body clip, which bent him in odd ways.
+  // The game moves the body, so any drift in the hips is pinned to the start.
+  const pin = (clip) => {
+    if (!clip) return null
+    const tracks = clip.tracks.map((t) => {
+      if (!hipsName || t.name !== hipsName + '.position') return t
+      const t2 = t.clone()
+      const v = t2.values
+      for (let k = 3; k < v.length; k += 3) (v[k] = v[0]), (v[k + 2] = v[2])
+      return t2
+    })
+    return new THREE.AnimationClip(clip.name, clip.duration, tracks)
+  }
   const act = (clip, once = false) => {
     if (!clip) return null
-    const a = mixer.clipAction(clip)
+    const a = mixer.clipAction(pin(clip))
     if (once) (a.setLoop(THREE.LoopOnce, 1), (a.clampWhenFinished = true))
     return a
   }
-  const base = clips.idleGun
-  const legs = {
-    idle: act(part(base, bones, true)),
-    walk: act(part(clips.walk || base, bones, true)),
-    run: act(part(clips.run || clips.walk || base, bones, true)),
+  const base = clips.idleGun || clips.idle
+  const A = {
+    idle: act(base),
+    walk: act(clips.walk) || act(base),
+    run: act(clips.run || clips.walk) || act(base),
+    shoot: act(clips.attackGun, true),
+    punch: act(clips.attack || clips.attackGun, true),
+    reload: act(clips.reloadGun, true),
+    death: act(clips.death, true),
   }
-  const upper = {
-    idle: act(part(base, bones, false)),
-    shoot: act(part(clips.attackGun || base, bones, false), true),
-    reload: act(part(clips.reloadGun || base, bones, false), true),
-    punch: act(part(clips.attack || clips.attackGun || base, bones, false), true),
-  }
-  const death = act(clips.death, true)
-  const driven = new Set()
-  for (const c of [base, clips.attackGun].filter(Boolean)) for (const t of c.tracks) driven.add(t.name.split('.')[0])
-
-  let leg = legs.idle
-  let up = upper.idle
-  leg.play()
-  up.play()
-  const fade = (from, to, d) => {
-    if (from === to) return to
+  let cur = A.idle
+  cur.play()
+  const go = (to, fadeS = 0.2) => {
+    if (!to || to === cur) return
     to.reset().setEffectiveWeight(1).play()
-    from.crossFadeTo(to, d, false)
-    return to
+    cur.crossFadeTo(to, fadeS, false)
+    cur = to
   }
-  let dead = false
-  let lastShot = 0
-  let wasReloading = false
 
-  // the gun follows the right hand but always points where the player aims
+  // the gun sits in the right hand and points where the player aims
   const gun = new THREE.Group()
   root.add(gun)
   const gunMat = new THREE.MeshBasicMaterial({ vertexColors: true, fog: true })
@@ -173,83 +152,48 @@ export async function makeVrmAgent(kit, team) {
   keyCase.visible = false
   ;(node('upperChest') || node('chest') || node('spine'))?.add(keyCase)
 
-  const lean = new THREE.Quaternion()
-  const X = new THREE.Vector3(1, 0, 0)
-
-  // The legs and the upper body play different clips, and each clip tilts the
-  // hips its own way. Left alone, a run clip's forward hip lean stacks on top of
-  // the gun stance's spine and the body folds at the waist. So each frame the
-  // spine is turned by (legs' hips)^-1 x (upper clip's hips): the torso keeps the
-  // posture its own clip was made with, whatever the legs are doing.
-  const hipsNode = node('hips')
-  const spineNode = node('spine')
-  const hipsInterp = new Map()
-  const src = [
-    [upper.idle, base],
-    [upper.shoot, clips.attackGun || base],
-    [upper.reload, clips.reloadGun || base],
-    [upper.punch, clips.attack || clips.attackGun || base],
-  ]
-  for (const [a, c] of src) {
-    const tr = hipsNode && c?.tracks.find((t) => t.name === hipsNode.name + '.quaternion')
-    if (a && tr) hipsInterp.set(a, tr.createInterpolant())
-  }
-  const qU = new THREE.Quaternion()
-  const qFix = new THREE.Quaternion()
-  function keepTorsoPosture() {
-    const ip = hipsInterp.get(up)
-    if (!ip || !spineNode) return
-    const v = ip.evaluate(up.time)
-    qU.set(v[0], v[1], v[2], v[3])
-    qFix.copy(hipsNode.quaternion).invert().multiply(qU)
-    spineNode.quaternion.premultiply(qFix)
-  }
+  let dead = false
+  let lastShot = 0
+  let wasReloading = false
+  let gait = 0 // 0 standing, 1 walking, 2 running, with hysteresis so it does not flicker
+  let speedSm = 0
 
   return {
     root,
     vrm,
-    debug: { mixer, legs, upper, clips, bones },
     pose({ speed = 0, pitch = 0, weapon = 'signer', dead: isDead = false, key = -1, shotAt = 0, reloading = false, dt = 0.016 }) {
       if (isDead && !dead) {
         dead = true
-        mixer.stopAllAction()
-        if (death) death.reset().play()
+        go(A.death || A.idle, 0.12)
         gun.visible = false
       } else if (!isDead && dead) {
         dead = false
         mixer.stopAllAction()
-        leg = legs.idle
-        up = upper.idle
-        leg.reset().play()
-        up.reset().play()
+        cur = A.idle
+        cur.reset().play()
         gun.visible = true
+        gait = 0
       }
       if (!dead) {
-        const want = speed > 4.2 ? legs.run : speed > 0.6 ? legs.walk : legs.idle // legs.idle is the gun idle's own legs
-        leg = fade(leg, want, 0.18)
-        if (leg === legs.run) leg.timeScale = Math.max(0.7, speed / 6)
-        else if (leg === legs.walk) leg.timeScale = Math.max(0.7, speed / 3)
+        speedSm += (speed - speedSm) * Math.min(1, dt * 6)
+        if (gait === 0 && speedSm > 1.1) gait = 1
+        else if (gait === 1 && speedSm < 0.5) gait = 0
+        if (gait === 1 && speedSm > 4.6) gait = 2
+        else if (gait === 2 && speedSm < 3.8) gait = 1
         const melee = weapon === 'fist'
+        const busy = (cur === A.shoot || cur === A.punch || cur === A.reload) && cur.isRunning()
         if (shotAt > lastShot) {
           lastShot = shotAt
-          const shot = melee ? upper.punch : upper.shoot
-          if (up !== shot || shot.time > shot.getClip().duration * 0.5) up = fade(up, shot, 0.06)
-        } else if (reloading && !wasReloading && !melee) up = fade(up, upper.reload, 0.12)
-        else if ((up === upper.shoot || up === upper.punch || up === upper.reload) && !up.isRunning() && !(up === upper.reload && reloading)) up = fade(up, upper.idle, 0.2)
+          // a shot only plays its clip when standing; on the move the legs keep going
+          if (gait === 0) go(melee ? A.punch : A.shoot, 0.06)
+        } else if (reloading && !wasReloading && gait === 0 && !melee) go(A.reload, 0.12)
+        else if (!busy) go(gait === 2 ? A.run : gait === 1 ? A.walk : A.idle, 0.25)
+        else if (gait > 0) go(gait === 2 ? A.run : A.walk, 0.2)
+        if (cur === A.run) cur.timeScale = Math.max(0.8, Math.min(1.3, speedSm / 6))
+        else if (cur === A.walk) cur.timeScale = Math.max(0.8, Math.min(1.4, speedSm / 2.5))
         wasReloading = reloading
       }
       mixer.update(dt)
-      if (!dead) keepTorsoPosture()
-      if (!dead) {
-        // lean the spine with the aim (the model faces +z inside, so up is a negative x turn)
-        const a = clamp(pitch, -1.1, 1.1) * -0.3
-        for (const b of ['spine', 'chest']) {
-          const n = node(b)
-          if (!n) continue
-          if (!driven.has(n.name)) n.quaternion.identity()
-          n.quaternion.multiply(lean.setFromAxisAngle(X, a))
-        }
-      }
       vrm.update(dt)
       // weapon in hand
       if (weapon !== gunId) {

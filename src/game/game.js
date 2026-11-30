@@ -274,7 +274,7 @@ export async function startGame(opts) {
     a.reloadUntil = a.swapUntil = 0
     a.carrying = -1
     a.lastHit = null
-    a.protectUntil = now() + 1200
+    a.protectUntil = now() + 2000
     a.spawnCount++
     if (a === me) (aimCH.x = aimCH.y = 0), (me.jolt = 0)
     if (a === me) {
@@ -576,7 +576,7 @@ export async function startGame(opts) {
     const end = { x: eye.x + dir.x * bt, y: eye.y + dir.y * bt, z: eye.z + dir.z * bt }
     if (best) {
       const fall = w.falloff && bt > w.falloff ? 0.6 : 1
-      const dmg = w.dmg * (head ? HEADSHOT : legs ? 0.6 : 1) * fall
+      const dmg = w.dmg * (head ? HEADSHOT : legs ? 0.6 : 1) * fall * (a.bot ? opts.botDamage ?? 0.65 : 1)
       if (best.kind === 'remote') send('hit', { to: best.id, d: Math.round(dmg), w: a.wi, hs: head ? 1 : 0 })
       else damage(best, dmg, a.id, a.wi, head)
       if (a === me) {
