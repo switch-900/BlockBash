@@ -5,6 +5,7 @@
 export const MAPS = {
   foundry: {
     id: 'foundry',
+    photo: [-21, 5.6, 14, -0.75, -0.2],
     name: 'HASHRATE FOUNDRY',
     blurb: 'A mining hall humming with racks. Catwalks above, aisles below.',
     briefing: 'Intercepted chatter puts a rival cell inside the foundry. The racks give cover; the catwalks give angles. Hold the high ground.',
@@ -82,12 +83,14 @@ export const MAPS = {
       pickup('rifle', 0, 0, -12)
       pickup('armor', 23.5, 0, 13)
       pickup('ammo', 13, 0, 0)
+      pickup('mines', 22, 4, 6)
       base(1, 23.8, 4, 0)
     },
   },
 
   vault: {
     id: 'vault',
+    photo: [-20, 1.7, -13, -1.57, -0.04],
     name: 'COLD STORAGE',
     blurb: 'A buried vault. A ring of corridors around the safe, tight and cold.',
     briefing: 'Deep cold storage beneath the city. Corridors loop the vault in both directions: watch both doors, and never trust a quiet hallway.',
@@ -167,12 +170,14 @@ export const MAPS = {
       pickup('rifle', 18.5, 1.4, -15.5)
       pickup('armor', 0, 0, 15.5)
       pickup('ammo', 8, 0, -14)
+      pickup('mines', 15.4, 0, -8.5)
       base(1, 20.25, 0.3, 0)
     },
   },
 
   exchange: {
     id: 'exchange',
+    photo: [-21, 6.2, 14, -0.85, -0.22],
     name: 'MEMPOOL EXCHANGE',
     blurb: 'A trading floor under a glass bridge, ringed by balconies.',
     briefing: 'The exchange never sleeps. Desks on the floor, balconies above and one long bridge that sees everything. Whoever owns the bridge owns the room.',
@@ -243,12 +248,14 @@ export const MAPS = {
       pickup('armor', 0, 0, -14)
       pickup('armor', 0, 0, 14)
       pickup('ammo', 18.5, 0, -8)
+      pickup('mines', 16, 4.5, 14)
       base(1, 22.5, 4.5, 0)
     },
   },
 
   relay: {
     id: 'relay',
+    photo: [19, 4, 13, 0.85, -0.18],
     name: 'LIGHTNING RELAY',
     blurb: 'Rooftops at night around a relay mast. Watch the edges.',
     briefing: 'A relay node on the roofline, hours before dawn. Two narrow bridges, one mast, and a long way down for anyone who forgets where the edge is.',
@@ -324,6 +331,7 @@ export const MAPS = {
       pickup('shotgun', 10.5, 0, 11)
       pickup('armor', 22, 0, -12.5)
       pickup('ammo', 10, 0, 0)
+      pickup('mines', 21, 0, 6.5)
       base(1, 22, 2.4, 0)
     },
   },

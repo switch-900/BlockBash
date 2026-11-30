@@ -467,6 +467,7 @@ const SIZES = { vaultdoor: 64, ticker: [64, 16], neon: [64, 16], neonNode: [64, 
  */
 const style = { res: 2, smooth: true, anisotropy: 4 }
 export function setTextureStyle({ smooth = true, anisotropy = 4 } = {}) {
+  if (smooth !== style.smooth) cache.clear() // textures painted for the other style
   style.smooth = smooth
   style.res = smooth ? 2 : 1
   style.anisotropy = anisotropy

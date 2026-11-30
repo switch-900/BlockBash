@@ -156,6 +156,18 @@ const SOUNDS = {
   click(d) {
     tone(d, 1200, 0.03, { vol: 0.2 })
   },
+  throw(d) {
+    noise(d, 0.18, { type: 'bandpass', freq: 1400, q: 1.2, attack: 0.03, decay: 0.18, sweep: 2 })
+  },
+  arm(d) {
+    tone(d, 1760, 0.05, { type: 'square', vol: 0.18 })
+    tone(d, 2350, 0.05, { type: 'square', vol: 0.18, delay: 0.09 })
+  },
+  boom(d) {
+    tone(d, 90, 0.9, { type: 'sine', to: 30, vol: 1 })
+    noise(d, 1.1, { freq: 1800, decay: 1.1, sweep: 0.08 })
+    noise(d, 0.25, { type: 'highpass', freq: 3000, decay: 0.25 })
+  },
   introRise(d) {
     // a long rising sweep under the tunnel dive
     const o = ctx.createOscillator()

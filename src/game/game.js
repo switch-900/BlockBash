@@ -7,8 +7,9 @@ import { createEngine, joinRoom } from '../stack/index.js'
 import { GAME, MODES, TEAMS } from '../config.js'
 import { MAPS } from './maps.js'
 import { buildLevel, setWobble, EYE } from './level.js'
-import { WEAPONS, PICKUP_WEAPON, PICKUP_RESPAWN, HEADSHOT, loadout, giveWeapon, giveAmmo, bestWeapon } from './weapons.js'
-import { makeAgent, lookFor, weaponGeometry, WEAPON_MODELS, flatMaterial, makeKeyCase, armorGeometry, ammoGeometry } from './models.js'
+import { WEAPONS, PICKUP_WEAPON, PICKUP_RESPAWN, HEADSHOT, MINE, loadout, giveWeapon, giveAmmo, giveMines, bestWeapon } from './weapons.js'
+import { weaponGeometry, WEAPON_MODELS, flatMaterial, makeKeyCase, armorGeometry, ammoGeometry, mineGeometry } from './models.js'
+import { makeCharacter, rosterIds } from './characters.js'
 import { createControls } from './controls.js'
 import { createHud, boardHtml } from './hud.js'
 import { play, initAudio, setMusic } from './audio.js'
@@ -100,7 +101,7 @@ export async function startGame(opts) {
   // everyone starts as a blocky agent and becomes the inscribed Satoshi once it has loaded
   let kit = null
   function upgrade(a) {
-    if (!kit || !a.agent) return
+    if (!kit || !a.agent || a.char !== 'satoshi') return
     const token = (a.agentToken = (a.agentToken || 0) + 1)
     makeVrmAgent(kit, a.team)
       .then((agent) => {
@@ -143,7 +144,7 @@ export async function startGame(opts) {
   const bots = []
 
   const nick = (opts.nick || 'AGENT').toUpperCase().slice(0, 14)
-  const me = makeActor('me', nick, 'me', teams ? 0 : -1)
+  const me = makeActor('me', nick, 'me', teams ? 0 : -1, rosterIds.includes(opts.character) ? opts.character : 'satoshi')
 
   const picks = level.pickups.map((p, i) => ({ ...p, i, readyAt: 0, mesh: pickupMesh(p.kind) }))
   for (const p of picks) {
@@ -163,8 +164,9 @@ export async function startGame(opts) {
     return { state: 'home', by: null, x: b.x, y: b.y, z: b.z, at: 0 }
   }
 
-  function makeActor(id, name, kind, team) {
+  function makeActor(id, name, kind, team, char = 'satoshi') {
     const a = {
+      char,
       id,
       nick: name,
       kind,
@@ -199,7 +201,7 @@ export async function startGame(opts) {
     }
     actors.set(id, a)
     if (kind !== 'me') {
-      a.agent = makeAgent(lookFor(id, team))
+      a.agent = makeCharacter(char, team)
       scene.add(a.agent.root)
       upgrade(a)
     }
@@ -216,7 +218,7 @@ export async function startGame(opts) {
     if (!a.agent) return
     scene.remove(a.agent.root)
     a.agent.dispose()
-    a.agent = makeAgent(lookFor(a.id, a.team))
+    a.agent = makeCharacter(a.char, a.team)
     scene.add(a.agent.root)
     upgrade(a)
   }
@@ -298,10 +300,12 @@ export async function startGame(opts) {
     const n = clamp(opts.bots ?? 3, 0, 7)
     const names = [...AGENT_NAMES].sort(() => rand() - 0.5)
     const count = [me.team === 0 ? 1 : 0, me.team === 1 ? 1 : 0]
+    const others = rosterIds.filter((c) => c !== me.char)
+    const castOffset = Math.floor(rand() * others.length)
     for (let i = 0; i < n; i++) {
       const team = teams ? (count[0] <= count[1] ? 0 : 1) : -1
       if (teams) count[team]++
-      const b = makeActor('bot:' + i, names[i % names.length], 'bot', team)
+      const b = makeActor('bot:' + i, names[i % names.length], 'bot', team, others[(i + castOffset) % others.length])
       b.bot = makeBrain(b.id, clamp((opts.skill ?? 0.55) + (rand() - 0.5) * 0.3, 0.1, 1))
       b.bot.role = i % 2
       bots.push(b)
@@ -331,6 +335,7 @@ export async function startGame(opts) {
     keys[1] = homeKey(1)
     for (const p of picks) p.readyAt = 0
     for (const a of actors.values()) a.carrying = -1
+    clearMines()
     respawn(me)
     for (const b of bots) respawn(b)
     play('start')
@@ -563,6 +568,11 @@ export async function startGame(opts) {
         if (score < bs && level.los(eye, c)) (bs = score), (best = v), (bt = dd), (head = false), (legs = false)
       }
     }
+    const hitMine = !w.melee && rayMine(eye, dir, bt)
+    if (hitMine) {
+      triggerMine(hitMine.id)
+      return { x: eye.x + dir.x * hitMine.t, y: eye.y + dir.y * hitMine.t, z: eye.z + dir.z * hitMine.t }
+    }
     const end = { x: eye.x + dir.x * bt, y: eye.y + dir.y * bt, z: eye.z + dir.z * bt }
     if (best) {
       const fall = w.falloff && bt > w.falloff ? 0.6 : 1
@@ -586,6 +596,7 @@ export async function startGame(opts) {
     const w = WEAPONS[a.wi]
     const l = a.load
     if (!a.alive || t < a.nextFire || t < a.reloadUntil || t < a.swapUntil) return false
+    if (w.throw) return throwMine(a, t)
     if (!w.melee && l.mag[a.wi] <= 0) {
       if (l.reserve[a.wi] > 0) startReload(a)
       else {
@@ -659,6 +670,172 @@ export async function startGame(opts) {
     }
   }
 
+  // ---------------------------------------------------------------- dust mines
+  // Thrown, they fly, stick to the first surface, arm after a second and go off
+  // when an agent comes close, when shot, or when another mine goes off nearby.
+  // Each player checks only their own body (and bots) against mines, and each
+  // victim takes its own blast damage, just as with bullets.
+  const mines = new Map()
+  const flying = []
+  let mineSeq = 0
+  const mineGeo = mineGeometry()
+  const mineMat = flatMaterial()
+  const ledMat = new THREE.MeshBasicMaterial({ color: 0xffa21a, fog: true })
+  const UP = new THREE.Vector3(0, 1, 0)
+
+  function throwMine(a, t) {
+    const l = a.load
+    const i = MINE.slot
+    if (l.mag[i] <= 0) {
+      setWeapon(a, bestWeapon(l))
+      return false
+    }
+    a.nextFire = t + WEAPONS[i].rate * 1000
+    l.mag[i]--
+    a.fireCount++
+    a.kick = 1
+    a.shotAt = t
+    const free = a === me && Math.abs(aimCH.x) + Math.abs(aimCH.y) > 0.002
+    forward(free ? me.aimYaw : a.yaw, free ? me.aimPitch : a.pitch, tmpDir)
+    const eye = eyeOf(a)
+    const mesh = new THREE.Mesh(mineGeo, mineMat)
+    scene.add(mesh)
+    flying.push({
+      by: a.id,
+      local: a === me,
+      x: eye.x + tmpDir.x * 0.45,
+      y: eye.y + tmpDir.y * 0.45 - 0.12,
+      z: eye.z + tmpDir.z * 0.45,
+      vx: tmpDir.x * MINE.speed + a.vx * 0.5,
+      vy: tmpDir.y * MINE.speed + 2.4,
+      vz: tmpDir.z * MINE.speed + a.vz * 0.5,
+      mesh,
+      spin: 0,
+    })
+    play('throw', a === me ? {} : soundAt(a.body))
+    if (l.mag[i] === 0) setTimeout(() => a.wi === i && setWeapon(a, bestWeapon(l)), 450)
+    return true
+  }
+
+  function updateFlying(dt) {
+    for (let k = flying.length - 1; k >= 0; k--) {
+      const f = flying[k]
+      f.vy -= 16 * dt
+      const dx = f.vx * dt
+      const dy = f.vy * dt
+      const dz = f.vz * dt
+      const len = Math.hypot(dx, dy, dz) || 1e-6
+      const hit = level.raycast(f.x, f.y, f.z, dx / len, dy / len, dz / len, len + 0.05)
+      if (hit) {
+        const p = { x: f.x + (dx / len) * Math.max(0, hit.t - 0.02), y: f.y + (dy / len) * Math.max(0, hit.t - 0.02), z: f.z + (dz / len) * Math.max(0, hit.t - 0.02) }
+        scene.remove(f.mesh)
+        flying.splice(k, 1)
+        const id = `${myId}:${mineSeq++}`
+        placeMine(id, f.by, p, { x: hit.nx, y: hit.ny, z: hit.nz }, MINE.armMs)
+        if (f.local) send('mine', { i: id, x: round(p.x, 1000), y: round(p.y, 1000), z: round(p.z, 1000), nx: hit.nx, ny: hit.ny, nz: hit.nz })
+        play('arm', soundAt(p))
+        continue
+      }
+      f.x += dx
+      f.y += dy
+      f.z += dz
+      f.spin += dt * 12
+      f.mesh.position.set(f.x, f.y, f.z)
+      f.mesh.rotation.set(f.spin, f.spin * 0.7, 0)
+      if (f.y < level.killY) (scene.remove(f.mesh), flying.splice(k, 1))
+    }
+  }
+
+  function placeMine(id, by, p, n, armMs) {
+    if (mines.has(id)) return
+    const mesh = new THREE.Mesh(mineGeo, mineMat)
+    const led = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, 0.05), ledMat)
+    led.position.y = 0.085
+    mesh.add(led)
+    mesh.position.set(p.x, p.y, p.z)
+    mesh.quaternion.setFromUnitVectors(UP, new THREE.Vector3(n.x, n.y, n.z).normalize())
+    scene.add(mesh)
+    mines.set(id, { id, by, x: p.x, y: p.y, z: p.z, nx: n.x, ny: n.y, nz: n.z, armedAt: now() + armMs, mesh, led })
+    // each owner keeps a limited number down: the oldest fizzles out
+    const own = [...mines.values()].filter((m) => m.by === by)
+    if (own.length > MINE.perOwner) removeMine(own[0].id)
+  }
+  function removeMine(id) {
+    const m = mines.get(id)
+    if (!m) return null
+    mines.delete(id)
+    scene.remove(m.mesh)
+    return m
+  }
+  function clearMines() {
+    for (const id of [...mines.keys()]) removeMine(id)
+    for (const f of flying) scene.remove(f.mesh)
+    flying.length = 0
+  }
+
+  /** Set a mine off here and tell everyone else. */
+  function triggerMine(id) {
+    if (!mines.has(id)) return
+    send('boom', { i: id })
+    detonate(id)
+  }
+  function detonate(id) {
+    const m = removeMine(id)
+    if (!m) return
+    const blast = { x: m.x + m.nx * 0.35, y: m.y + m.ny * 0.35, z: m.z + m.nz * 0.35 }
+    fx.explosion(blast, m)
+    play('boom', soundAt(blast))
+    const d0 = dist3(blast, camPos)
+    if (d0 < 14) me.jolt = Math.min(1.4, (me.jolt || 0) + (14 - d0) / 10)
+    for (const v of [me, ...bots]) {
+      if (!v.alive) continue
+      const c = { x: v.body.x, y: v.body.y + 1, z: v.body.z }
+      const d = dist3(blast, c)
+      if (d > MINE.radius || !level.los(blast, c)) continue
+      const k = 1 - d / MINE.radius
+      // a shove away from the blast
+      const h = Math.hypot(c.x - blast.x, c.z - blast.z) || 1
+      v.vx += ((c.x - blast.x) / h) * 9 * k
+      v.vz += ((c.z - blast.z) / h) * 9 * k
+      v.body.vy = Math.max(v.body.vy, 4 * k)
+      v.body.ground = false
+      damage(v, MINE.dmg * k, m.by, MINE.slot, false)
+    }
+    // mines close by go off a moment later
+    for (const o of mines.values()) if (Math.hypot(o.x - m.x, o.y - m.y, o.z - m.z) < 2.8) setTimeout(() => triggerMine(o.id), 140)
+  }
+  function checkMines() {
+    const t = now()
+    for (const m of mines.values()) {
+      if (t < m.armedAt) continue
+      for (const v of [me, ...bots]) {
+        if (!v.alive) continue
+        // your own mines (and your team's) do not go off for you; the blast still hurts
+        if (v.id === m.by || (teams && v.team >= 0 && v.team === teamOf(m.by))) continue
+        if (Math.hypot(v.body.x - m.x, v.body.y + 0.6 - m.y, v.body.z - m.z) < MINE.trigger) {
+          triggerMine(m.id)
+          break
+        }
+      }
+    }
+  }
+  /** Distance along a ray to the nearest mine, for shooting them. */
+  function rayMine(o, d, maxT) {
+    let best = null
+    for (const m of mines.values()) {
+      const ox = m.x - o.x
+      const oy = m.y - o.y
+      const oz = m.z - o.z
+      const t = ox * d.x + oy * d.y + oz * d.z
+      if (t < 0 || t > maxT) continue
+      const px = o.x + d.x * t - m.x
+      const py = o.y + d.y * t - m.y
+      const pz = o.z + d.z * t - m.z
+      if (px * px + py * py + pz * pz < 0.24 * 0.24 && (!best || t < best.t)) best = { t, id: m.id }
+    }
+    return best
+  }
+
   // ---------------------------------------------------------------- pickups
   function checkPickups(a) {
     for (const p of picks) {
@@ -677,6 +854,9 @@ export async function startGame(opts) {
       } else if (p.kind === 'ammo') {
         took = giveAmmo(a.load)
         label = 'AMMO'
+      } else if (p.kind === 'mines') {
+        took = giveMines(a.load)
+        label = 'DUST MINES'
       }
       if (!took) continue
       p.readyAt = now() + PICKUP_RESPAWN[p.kind] * 1000
@@ -793,6 +973,8 @@ export async function startGame(opts) {
     room.on('end', (d) => d?.m === match.m && endMatch(d.w))
     room.on('keys', (d) => d?.ks && applyKeys(d, false))
     room.on('kreq', (d, from) => d && isHost() && hostKey(from, d.a, d.k))
+    room.on('mine', (d, from) => d?.i && placeMine(String(d.i), from, { x: +d.x, y: +d.y, z: +d.z }, { x: +d.nx || 0, y: +d.ny || 1, z: +d.nz || 0 }, 600))
+    room.on('boom', (d) => d?.i && detonate(String(d.i)))
     room.on('leave', (p) => {
       const a = actors.get(p.id)
       if (a) dropActor(a)
@@ -812,12 +994,14 @@ export async function startGame(opts) {
       if (!raw) continue
       let a = actors.get(p.id)
       if (!a) {
-        a = makeActor(p.id, (p.nick || 'AGENT').toUpperCase().slice(0, 14), 'remote', raw.t ?? -1)
+        a = makeActor(p.id, (p.nick || 'AGENT').toUpperCase().slice(0, 14), 'remote', raw.t ?? -1, rosterIds[raw.c] || 'satoshi')
         a.lastF = raw.f || 0
         a.spawnCount = raw.sp || 0
       }
-      if ((raw.t ?? -1) !== a.team) {
+      const ch = rosterIds[raw.c] || 'satoshi'
+      if ((raw.t ?? -1) !== a.team || ch !== a.char) {
         a.team = raw.t ?? -1
+        a.char = ch
         retintAgent(a)
         if (scores.has(a.id)) scores.get(a.id).team = a.team
       }
@@ -851,6 +1035,7 @@ export async function startGame(opts) {
     a.kick = 1
     a.shotAt = now()
     play(w.snd, soundAt(a.body))
+    if (w.throw) return
     if (w.melee) return
     const eye = eyeOf(a)
     const m = gunWorld(a)
@@ -1029,6 +1214,9 @@ export async function startGame(opts) {
         aimMode = false
         if (synced && t - me.deadAt > RESPAWN_MS && match.phase !== 'wait') respawn(me)
       }
+      // ----- mines
+      updateFlying(dt)
+      if (match.phase === 'live') checkMines()
       // ----- bots
       for (const b of bots) {
         if (!b.alive) {
@@ -1076,6 +1264,7 @@ export async function startGame(opts) {
         sp: me.spawnCount,
         s: round(me.speed, 10),
         r: me.reloadUntil > 0 ? 1 : 0,
+        c: Math.max(0, rosterIds.indexOf(me.char)),
       })
       for (const a of actors.values()) a.carrying = keys.findIndex((K) => K.state === 'carried' && K.by === a.id)
     },
@@ -1198,6 +1387,7 @@ export async function startGame(opts) {
           g.position.set(K.x, K.y + 0.7 + Math.sin(t / 350) * 0.08, K.z)
           g.rotation.y = t / 600
         })
+      for (const m of mines.values()) m.led.visible = t < m.armedAt ? t % 200 < 100 : t % 900 < 140
       fx.update(dt, camera)
 
       // ----- HUD
@@ -1327,7 +1517,7 @@ export async function startGame(opts) {
     get scores() {
       return scores
     },
-    debug: { level, picks, keys, teamScore, isHost, fire, setWeapon, respawn, bots, get kit() { return kit } },
+    debug: { level, picks, keys, teamScore, isHost, fire, setWeapon, respawn, bots, mines, flying, get kit() { return kit } },
   }
 }
 
@@ -1343,6 +1533,7 @@ function pickupMesh(kind) {
   let m
   if (kind === 'armor') m = new THREE.Mesh(armorGeometry(), mat)
   else if (kind === 'ammo') m = new THREE.Mesh(ammoGeometry(), mat)
+  else if (kind === 'mines') (m = new THREE.Mesh(mineGeometry(), mat)), m.scale.setScalar(1.6)
   else {
     const id = { smg: 'hasher', shotgun: 'ledger', rifle: 'nonce' }[kind]
     m = new THREE.Mesh(weaponGeometry(id, { hands: false }), mat)
@@ -1378,7 +1569,7 @@ function basePad(b) {
   return g
 }
 
-function makeSky(def) {
+export function makeSky(def) {
   const g = new THREE.Group()
   const sky = new THREE.SphereGeometry(200, 16, 10)
   const top = new THREE.Color(0x02030a)
@@ -1476,6 +1667,20 @@ function makeEffects(scene) {
   }
   let si = 0
   let ti = 0
+  const booms = []
+  const fireTex = texture('flash')
+  const smokeTex = texture('spark')
+  const boomGeo = new THREE.PlaneGeometry(1, 1)
+  const boomMesh = (fire) => {
+    const m = new THREE.Mesh(
+      boomGeo,
+      new THREE.MeshBasicMaterial({ map: fire ? fireTex : smokeTex, color: fire ? 0xffffff : 0x2a2622, transparent: true, depthWrite: false, blending: fire ? THREE.AdditiveBlending : THREE.NormalBlending, fog: true }),
+    )
+    m.userData.fire = fire
+    m.visible = false
+    scene.add(m)
+    return m
+  }
   const spark = (p, size, life, color) => {
     const s = sparks[si++ % sparks.length]
     s.m.position.set(p.x, p.y, p.z)
@@ -1501,6 +1706,7 @@ function makeEffects(scene) {
     impact(p, n) {
       spark({ x: p.x + n.nx * 0.03, y: p.y + n.ny * 0.03, z: p.z + n.nz * 0.03 }, 0.35, 0.09, 0xffd890)
       const h = holes[holeI++ % holes.length]
+      h.scale.setScalar(1)
       h.position.set(p.x + n.nx * 0.012, p.y + n.ny * 0.012, p.z + n.nz * 0.012)
       h.lookAt(p.x + n.nx, p.y + n.ny, p.z + n.nz)
       h.rotation.z = Math.random() * 6
@@ -1512,7 +1718,38 @@ function makeEffects(scene) {
     flashAt(p) {
       spark(p, 0.55, 0.05, 0xffe0a0)
     },
+    /** A fireball, sparks, smoke and a scorch mark. */
+    explosion(p, n) {
+      for (let i = 0; i < 7; i++) {
+        const r = 0.5 + Math.random() * 0.6
+        booms.push({ m: boomMesh(true), x: p.x + (Math.random() - 0.5) * r, y: p.y + (Math.random() - 0.2) * r, z: p.z + (Math.random() - 0.5) * r, t: 0, life: 0.45 + Math.random() * 0.25, size: 1.6 + Math.random() * 1.6, rise: 0.4 })
+      }
+      for (let i = 0; i < 5; i++) booms.push({ m: boomMesh(false), x: p.x + (Math.random() - 0.5), y: p.y + 0.2, z: p.z + (Math.random() - 0.5), t: -0.15, life: 1.6, size: 1.4 + Math.random(), rise: 1.2 })
+      for (let i = 0; i < 6; i++) spark({ x: p.x + (Math.random() - 0.5) * 1.5, y: p.y + Math.random() * 1.2, z: p.z + (Math.random() - 0.5) * 1.5 }, 0.5, 0.25, 0xffd060)
+      const h = holes[holeI++ % holes.length]
+      h.position.set(p.x - n.nx * 0.33, p.y - n.ny * 0.33, p.z - n.nz * 0.33)
+      h.lookAt(h.position.x + n.nx, h.position.y + n.ny, h.position.z + n.nz)
+      h.position.addScaledVector(new THREE.Vector3(n.nx, n.ny, n.nz), 0.015)
+      h.scale.setScalar(11)
+      h.visible = true
+    },
     update(dt, camera) {
+      for (let i = booms.length - 1; i >= 0; i--) {
+        const b = booms[i]
+        b.t += dt
+        if (b.t >= b.life) {
+          scene.remove(b.m)
+          booms.splice(i, 1)
+          continue
+        }
+        if (b.t < 0) continue
+        const k = b.t / b.life
+        b.m.visible = true
+        b.m.position.set(b.x, b.y + b.rise * k, b.z)
+        b.m.quaternion.copy(camera.quaternion)
+        b.m.scale.setScalar(b.size * (0.4 + k * 0.9))
+        b.m.material.opacity = (1 - k) * (b.m.userData.fire ? 1 : 0.55)
+      }
       for (const t of tracers) if (t.ttl > 0 && (t.ttl -= dt) <= 0) t.l.visible = false
       for (const s of sparks) {
         if (s.ttl <= 0) continue

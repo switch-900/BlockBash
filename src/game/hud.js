@@ -71,12 +71,12 @@ export function createHud() {
       if (weapon.melee) {
         set('ammoN', el.ammoN, '')
       } else {
-        const cap = weapon.mag
+        const cap = weapon.throw ? Math.max(mag, 3) : weapon.mag
         const k = `${weapon.id}:${mag}:${reserve}:${reloading}`
         if (memo.get('ammoK') !== k) {
           memo.set('ammoK', k)
           const rounds = Array.from({ length: cap }, (_, i) => `<i class="${i < mag && !reloading ? 'f' : ''}"></i>`).join('')
-          el.ammoN.innerHTML = `<div class="rounds r-${weapon.id}">${rounds}</div><div class="res">${reloading ? 'RELOADING' : reserve}</div>`
+          el.ammoN.innerHTML = `<div class="rounds r-${weapon.id}">${rounds}</div><div class="res">${weapon.throw ? '' : reloading ? 'RELOADING' : reserve}</div>`
         }
       }
       set('ammoW', el.ammoW, esc(weapon.name))

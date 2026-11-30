@@ -4,19 +4,21 @@ A late-90s console-style spy shooter that lives on Bitcoin, built on the Nexus S
 
 - **Maps:** Hashrate Foundry, Cold Storage, Mempool Exchange and Lightning Relay. Each is mirrored, so both teams get the same layout.
 - **Modes:** Free For All (first to 15), Team Deathmatch (first to 30) and Capture the Key (3 captures).
-- **Weapons:** fists, the SIGNER .32 pistol, the HASHER SMG, the LEDGER 12G shotgun and the NONCE rifle, which has a scope.
-- **Players:** everyone else appears as the inscribed Satoshi VRM. The legs play walk and run, the upper body plays idleGun, attackGun and reloadGun, and death plays on a takedown. Blocky agents stand in until the avatar loads, or if it cannot be read.
+- **Weapons:** fists, the SIGNER .32 pistol, the HASHER SMG, the LEDGER 12G shotgun, the NONCE rifle (which has a scope) and DUST MINES. Mines are sticky proximity mines: they stick where they land, arm after a second and go off when an enemy comes close. You can also shoot them, and they set each other off. Your own mines (and your team's) won't go off for you, but the blast still hurts.
+- **Agents:** you can play as Satoshi (the inscribed VRM) or one of seven original low-poly agents with painted faces: the Miner, the Cypherpunk, the Whale, the Node Runner, the Vault Guard, the Lightning Courier and the Dev. Your choice is sent to other players, and bots get different agents.
+- **Satoshi's animation:** the legs play walk and run, the upper body plays idleGun, attackGun and reloadGun, and death plays on a takedown. The torso keeps its gun clip's own hip posture, so a run clip's lean doesn't fold him at the waist. A low-poly stand-in shows until the avatar loads, or if it cannot be read.
 - **Bots:** they fill the room while you are alone. They see, path over a nav graph built from the map, pick up weapons and armour, and play the key objective. When another player arrives they leave and a fresh match starts.
 - **The look:** full-resolution rendering with smoothed edges, textures drawn at twice the resolution and filtered like the console's bilinear filtering, baked vertex lighting and fog. Retro 240-line pixels, vertex wobble and a 4:3 screen are options. All textures and sounds are generated in code, so there is nothing to download.
-- **Opening:** press start, then a dive through a tunnel of scrolling block hashes. Satoshi walks out of the light and draws, and the title slams in with the live block height. Any tap, key or button skips it.
+- **Opening:** the start screen shows Satoshi standing in a doorway of white light with his pistol. Press start to dive through a tunnel of scrolling block hashes. Then he walks out of the light toward you and raises the pistol, and the title lands with the live block height. Any tap, key or button skips it.
+- **Menu:** the mission ledger, an open accounting ledger on a desk. Missions and modes are ledger entries, and the chosen one is marked with a highlighter. A greyscale photo shot from the real map is taped in with its briefing, the agent stands on a turntable, and you start with a red SIGN & DEPLOY stamp.
 - **Classic controls (the default):** the stick or W/S walks and A/D turns, Q/E or the right stick strafes, and holding aim (right mouse, the AIM button or the left trigger) gives a free crosshair that pans the view at the screen edges. Auto-aim has a wide vertical window and there is no jumping. Legs take 0.6x damage, heads 2x, and armour soaks hits before health. **Modern** controls (free look, jump, zoom toggle) are an option.
 - **Pause gadget:** a COLD KEY signing device raised into view, with a mono screen, battery bars for health and armour, and two buttons on top (press both to confirm, or tap a line). It holds resume, objective, scores, controls, options and abort, and freezes the match when you play solo.
 - **HUD:** a minimal pixel HUD that fades out a few seconds after you stop fighting. Ammo shows as a row of rounds and damage flashes the screen edge.
-- **Size:** the built file is about 46 KB after brotli.
+- **Size:** the built file is about 53 KB after brotli.
 
 ### Address options
 
-`?map=foundry|vault|exchange|relay` `?mode=ffa|tdm|ctk` `?nick=alice` `?room=code` (a private room) `?bots=0-7` `?go` (skip the menu) `?avatars=0` (blocky agents) `?controls=modern` `?intro=0` (skip the opening) `?lowres=1` (retro 240p) `?wobble=1`
+`?map=foundry|vault|exchange|relay` `?mode=ffa|tdm|ctk` `?nick=alice` `?room=code` (a private room) `?bots=0-7` `?go` (skip the menu) `?agent=satoshi|miner|cypher|whale|runner|guard|courier|dev` `?avatars=0` (no VRM) `?controls=modern` `?intro=0` (skip the opening) `?lowres=1` (retro 240p) `?wobble=1`
 
 `?mesh=local` tests multiplayer between two tabs of one browser, with no relay.
 

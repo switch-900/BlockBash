@@ -106,6 +106,18 @@ export const WEAPON_MODELS = {
     ],
     muzzle: [0, 0.03, -0.38],
   },
+  // a Dust Mine in the hand: an eight-sided puck with an orange sensor strip
+  dust: {
+    parts: [
+      [0.12, 0.035, 0.05, 0, 0.0, -0.05, 0x3a3d42],
+      [0.05, 0.035, 0.12, 0, 0.0, -0.05, 0x3a3d42],
+      [0.1, 0.036, 0.1, 0, 0.0, -0.05, 0x2c2f34, 0, Math.PI / 4],
+      [0.06, 0.012, 0.012, 0, 0.022, -0.05, 0xf7931a],
+      [0.07, 0.07, 0.08, 0, -0.05, 0.02, SKIN],
+      [0.08, 0.07, 0.18, 0, -0.07, 0.12, CUFF],
+    ],
+    muzzle: [0, 0, -0.1],
+  },
   nonce: {
     parts: [
       [0.05, 0.06, 0.46, 0, 0.02, -0.08, GUN],
@@ -311,6 +323,16 @@ export function armorGeometry() {
     [0.3, 0.3, 0.02, 0, 0.02, -0.1, 0x6a8aaa],
     [0.1, 0.12, 0.18, -0.15, 0.3, 0, 0x4a5a6a],
     [0.1, 0.12, 0.18, 0.15, 0.3, 0, 0x4a5a6a],
+  ])
+}
+
+/** A placed Dust Mine, centred on its base so it can sit on any surface (base toward -y). */
+export function mineGeometry() {
+  return boxGeometry([
+    [0.26, 0.07, 0.11, 0, 0.035, 0, 0x3a3d42],
+    [0.11, 0.07, 0.26, 0, 0.035, 0, 0x3a3d42],
+    [0.22, 0.072, 0.22, 0, 0.035, 0, 0x2c2f34, 0, Math.PI / 4],
+    [0.14, 0.02, 0.03, 0, 0.075, 0, 0x7a4a10],
   ])
 }
 

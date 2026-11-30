@@ -73,7 +73,7 @@ export function createControls(canvas, touchRoot) {
     else if (e.code === 'KeyQ' && scheme === 'modern') state.swap += 1
     else if (e.code === 'KeyX' || e.code === 'KeyC') state.swap += 1
     else if (e.code === 'Tab') (state.board = true), e.preventDefault()
-    else if (/^Digit[1-5]$/.test(e.code)) state.select = Number(e.code.slice(5)) - 1
+    else if (/^Digit[1-6]$/.test(e.code)) state.select = Number(e.code.slice(5)) - 1
     else if ((e.code === 'KeyE' && scheme === 'modern') || e.code === 'KeyF') state.aim = !state.aim
   }
   addEventListener('keydown', onKey)

@@ -176,6 +176,35 @@ export async function makeVrmAgent(kit, team) {
   const lean = new THREE.Quaternion()
   const X = new THREE.Vector3(1, 0, 0)
 
+  // The legs and the upper body play different clips, and each clip tilts the
+  // hips its own way. Left alone, a run clip's forward hip lean stacks on top of
+  // the gun stance's spine and the body folds at the waist. So each frame the
+  // spine is turned by (legs' hips)^-1 x (upper clip's hips): the torso keeps the
+  // posture its own clip was made with, whatever the legs are doing.
+  const hipsNode = node('hips')
+  const spineNode = node('spine')
+  const hipsInterp = new Map()
+  const src = [
+    [upper.idle, base],
+    [upper.shoot, clips.attackGun || base],
+    [upper.reload, clips.reloadGun || base],
+    [upper.punch, clips.attack || clips.attackGun || base],
+  ]
+  for (const [a, c] of src) {
+    const tr = hipsNode && c?.tracks.find((t) => t.name === hipsNode.name + '.quaternion')
+    if (a && tr) hipsInterp.set(a, tr.createInterpolant())
+  }
+  const qU = new THREE.Quaternion()
+  const qFix = new THREE.Quaternion()
+  function keepTorsoPosture() {
+    const ip = hipsInterp.get(up)
+    if (!ip || !spineNode) return
+    const v = ip.evaluate(up.time)
+    qU.set(v[0], v[1], v[2], v[3])
+    qFix.copy(hipsNode.quaternion).invert().multiply(qU)
+    spineNode.quaternion.premultiply(qFix)
+  }
+
   return {
     root,
     vrm,
@@ -196,7 +225,7 @@ export async function makeVrmAgent(kit, team) {
         gun.visible = true
       }
       if (!dead) {
-        const want = speed > 4.2 ? legs.run : speed > 0.6 ? legs.walk : legs.idle
+        const want = speed > 4.2 ? legs.run : speed > 0.6 ? legs.walk : legs.idle // legs.idle is the gun idle's own legs
         leg = fade(leg, want, 0.18)
         if (leg === legs.run) leg.timeScale = Math.max(0.7, speed / 6)
         else if (leg === legs.walk) leg.timeScale = Math.max(0.7, speed / 3)
@@ -210,6 +239,7 @@ export async function makeVrmAgent(kit, team) {
         wasReloading = reloading
       }
       mixer.update(dt)
+      if (!dead) keepTorsoPosture()
       if (!dead) {
         // lean the spine with the aim (the model faces +z inside, so up is a negative x turn)
         const a = clamp(pitch, -1.1, 1.1) * -0.3
