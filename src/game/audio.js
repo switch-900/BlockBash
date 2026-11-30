@@ -9,7 +9,7 @@ let noiseBuf = null
 let musicOn = true
 let musicTimer = null
 
-export function initAudio() {
+export function initAudio({ music = true } = {}) {
   if (ctx) {
     if (ctx.state === 'suspended') ctx.resume()
     return
@@ -29,7 +29,7 @@ export function initAudio() {
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate)
   const d = noiseBuf.getChannelData(0)
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
-  if (musicOn) startMusic()
+  if (musicOn && music) startMusic()
 }
 
 const t0 = () => ctx.currentTime
@@ -155,6 +155,35 @@ const SOUNDS = {
   },
   click(d) {
     tone(d, 1200, 0.03, { vol: 0.2 })
+  },
+  introRise(d) {
+    // a long rising sweep under the tunnel dive
+    const o = ctx.createOscillator()
+    o.type = 'sawtooth'
+    o.frequency.setValueAtTime(55, t0())
+    o.frequency.exponentialRampToValueAtTime(440, t0() + 4.6)
+    const f = ctx.createBiquadFilter()
+    f.type = 'lowpass'
+    f.frequency.setValueAtTime(200, t0())
+    f.frequency.exponentialRampToValueAtTime(4000, t0() + 4.6)
+    const g = ctx.createGain()
+    g.gain.setValueAtTime(0.0001, t0())
+    g.gain.exponentialRampToValueAtTime(0.35, t0() + 4.2)
+    g.gain.exponentialRampToValueAtTime(0.0001, t0() + 4.8)
+    o.connect(f)
+    f.connect(g)
+    g.connect(d)
+    o.start()
+    o.stop(t0() + 5)
+    for (let i = 0; i < 18; i++) tone(d, 1200 + i * 40, 0.04, { type: 'square', vol: 0.05 + i * 0.006, delay: i * (0.26 - i * 0.009) })
+  },
+  whoosh(d) {
+    noise(d, 0.9, { type: 'bandpass', freq: 3000, q: 0.8, attack: 0.02, decay: 0.9, sweep: 0.1 })
+  },
+  slam(d) {
+    tone(d, 70, 1.2, { type: 'sine', to: 38, vol: 1 })
+    noise(d, 0.5, { freq: 900, decay: 0.5, sweep: 0.2 })
+    for (const [f, dl] of [[220, 0], [261.6, 0], [329.6, 0], [440, 0.18]]) tone(d, f, 1.4, { type: 'sawtooth', vol: 0.12, delay: dl })
   },
   start(d) {
     for (const [f, dl] of [[330, 0], [440, 0.12], [660, 0.24]]) tone(d, f, 0.2, { type: 'triangle', vol: 0.4, delay: dl })

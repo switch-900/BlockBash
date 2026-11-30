@@ -8,11 +8,15 @@ A late-90s console-style spy shooter that lives on Bitcoin, built on the Nexus S
 - **Players:** everyone else appears as the inscribed Satoshi VRM. The legs play walk and run, the upper body plays idleGun, attackGun and reloadGun, and death plays on a takedown. Blocky agents stand in until the avatar loads, or if it cannot be read.
 - **Bots:** they fill the room while you are alone. They see, path over a nav graph built from the map, pick up weapons and armour, and play the key objective. When another player arrives they leave and a fresh match starts.
 - **The look:** full-resolution rendering with smoothed edges, textures drawn at twice the resolution and filtered like the console's bilinear filtering, baked vertex lighting and fog. Retro 240-line pixels, vertex wobble and a 4:3 screen are options. All textures and sounds are generated in code, so there is nothing to download.
-- **Size:** the built file is about 39 KB after brotli.
+- **Opening:** press start, then a dive through a tunnel of scrolling block hashes. Satoshi walks out of the light and draws, and the title slams in with the live block height. Any tap, key or button skips it.
+- **Classic controls (the default):** the stick or W/S walks and A/D turns, Q/E or the right stick strafes, and holding aim (right mouse, the AIM button or the left trigger) gives a free crosshair that pans the view at the screen edges. Auto-aim has a wide vertical window and there is no jumping. Legs take 0.6x damage, heads 2x, and armour soaks hits before health. **Modern** controls (free look, jump, zoom toggle) are an option.
+- **Pause gadget:** a COLD KEY signing device raised into view, with a mono screen, battery bars for health and armour, and two buttons on top (press both to confirm, or tap a line). It holds resume, objective, scores, controls, options and abort, and freezes the match when you play solo.
+- **HUD:** a minimal pixel HUD that fades out a few seconds after you stop fighting. Ammo shows as a row of rounds and damage flashes the screen edge.
+- **Size:** the built file is about 46 KB after brotli.
 
 ### Address options
 
-`?map=foundry|vault|exchange|relay` `?mode=ffa|tdm|ctk` `?nick=alice` `?room=code` (a private room) `?bots=0-7` `?go` (skip the menu) `?avatars=0` (blocky agents) `?lowres=1` (retro 240p) `?wobble=1`
+`?map=foundry|vault|exchange|relay` `?mode=ffa|tdm|ctk` `?nick=alice` `?room=code` (a private room) `?bots=0-7` `?go` (skip the menu) `?avatars=0` (blocky agents) `?controls=modern` `?intro=0` (skip the opening) `?lowres=1` (retro 240p) `?wobble=1`
 
 `?mesh=local` tests multiplayer between two tabs of one browser, with no relay.
 

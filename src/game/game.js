@@ -11,7 +11,8 @@ import { WEAPONS, PICKUP_WEAPON, PICKUP_RESPAWN, HEADSHOT, loadout, giveWeapon, 
 import { makeAgent, lookFor, weaponGeometry, WEAPON_MODELS, flatMaterial, makeKeyCase, armorGeometry, ammoGeometry } from './models.js'
 import { createControls } from './controls.js'
 import { createHud, boardHtml } from './hud.js'
-import { play, initAudio } from './audio.js'
+import { play, initAudio, setMusic } from './audio.js'
+import { createGadget } from './gadget.js'
 import { localMesh } from './localmesh.js'
 import { makeBrain, think } from './bots.js'
 import { loadAvatarKit, makeVrmAgent } from './avatar.js'
@@ -66,6 +67,11 @@ export async function startGame(opts) {
 
   const hud = createHud()
   const controls = createControls(renderer.domElement, document.getElementById('touch'))
+  controls.scheme = opts.controls || 'classic'
+  // classic aim mode: a free crosshair in screen fractions (-1..1), the view pans at the edges
+  const aimCH = { x: 0, y: 0 }
+  let aimMode = false
+  const aimV = new THREE.Vector3()
   document.getElementById('touch').classList.toggle('hidden', !touchUi)
 
   // ---------------------------------------------------------------- effects
@@ -268,6 +274,7 @@ export async function startGame(opts) {
     a.lastHit = null
     a.protectUntil = now() + 1200
     a.spawnCount++
+    if (a === me) (aimCH.x = aimCH.y = 0), (me.jolt = 0)
     if (a === me) {
       hud.dead(false)
       hud.message('')
@@ -436,13 +443,15 @@ export async function startGame(opts) {
   // ---------------------------------------------------------------- damage
   function damage(victim, dmg, by, wi, head) {
     if (!victim.alive || match.phase !== 'live' || now() < victim.protectUntil) return
-    const absorbed = Math.min(victim.armor, dmg * 0.75)
+    const absorbed = Math.min(victim.armor, dmg)
     victim.armor -= absorbed
     victim.hp -= dmg - absorbed
     victim.lastHit = { by, at: now(), wi }
     if (victim.bot) victim.bot.hurtBy = by
     if (victim === me) {
       play('hurt')
+      me.jolt = Math.min(1, (me.jolt || 0) + dmg / 40)
+      hud.activity()
       const src = actors.get(by)
       hud.hurt(src ? angleDiff(me.yaw, Math.atan2(-(src.body.x - me.body.x), -(src.body.z - me.body.z))) * -1 : null)
     }
@@ -495,9 +504,10 @@ export async function startGame(opts) {
   function rayActor(o, d, v) {
     const b = v.body
     let best = null
-    for (const [x0, y0, z0, x1, y1, z1, head] of [
-      [b.x - 0.3, b.y, b.z - 0.3, b.x + 0.3, b.y + 1.52, b.z + 0.3, false],
-      [b.x - 0.17, b.y + 1.52, b.z - 0.17, b.x + 0.17, b.y + 1.88, b.z + 0.17, true],
+    for (const [x0, y0, z0, x1, y1, z1, head, legs] of [
+      [b.x - 0.26, b.y, b.z - 0.26, b.x + 0.26, b.y + 0.88, b.z + 0.26, false, true],
+      [b.x - 0.3, b.y + 0.88, b.z - 0.3, b.x + 0.3, b.y + 1.52, b.z + 0.3, false, false],
+      [b.x - 0.17, b.y + 1.52, b.z - 0.17, b.x + 0.17, b.y + 1.88, b.z + 0.17, true, false],
     ]) {
       let tmin = 0
       let tmax = 1e9
@@ -512,7 +522,7 @@ export async function startGame(opts) {
         tmin = Math.max(tmin, t0)
         tmax = Math.min(tmax, t1)
       }
-      if (tmin <= tmax && tmin < 1e8 && (!best || tmin < best.t)) best = { t: tmin, head }
+      if (tmin <= tmax && tmin < 1e8 && (!best || tmin < best.t)) best = { t: tmin, head, legs }
     }
     return best
   }
@@ -523,15 +533,21 @@ export async function startGame(opts) {
     let best = null
     let bt = tl
     let head = false
+    let legs = false
     for (const v of actors.values()) {
       if (!v.alive || !enemies(a, v)) continue
       const h = rayActor(eye, dir, v)
-      if (h && h.t < bt) (best = v), (bt = h.t), (head = h.head)
+      if (h && h.t < bt) (best = v), (bt = h.t), (head = h.head), (legs = h.legs)
     }
     // aim assist: the nearest enemy within a small cone of the crosshair
-    if (!best && a === me && opts.aimAssist && !zoomed) {
-      const cone = w.melee ? 0.5 : controls.state.usedTouch || controls.state.usedPad ? 0.07 : 0.035
-      let ba = cone
+    if (!best && a === me && opts.aimAssist && !zoomed && !aimMode) {
+      const thumbs = controls.state.usedTouch || controls.state.usedPad
+      const classic = controls.scheme === 'classic'
+      const hCone = w.melee ? 0.5 : classic ? (thumbs ? 0.11 : 0.07) : thumbs ? 0.07 : 0.035
+      const vCone = w.melee ? 0.5 : classic ? 0.42 : hCone
+      const dirYaw = Math.atan2(-dir.x, -dir.z)
+      const dirPitch = Math.asin(clamp(dir.y, -1, 1))
+      let bs = Infinity
       for (const v of actors.values()) {
         if (!v.alive || !enemies(a, v)) continue
         const c = { x: v.body.x, y: v.body.y + 1.15, z: v.body.z }
@@ -540,14 +556,17 @@ export async function startGame(opts) {
         const dz = c.z - eye.z
         const dd = Math.hypot(dx, dy, dz)
         if (dd > range || dd > tl + 1) continue
-        const ang = Math.acos(clamp((dx * dir.x + dy * dir.y + dz * dir.z) / dd, -1, 1))
-        if (ang < ba && level.los(eye, c)) (ba = ang), (best = v), (bt = dd), (head = false)
+        const dh = Math.abs(angleDiff(dirYaw, Math.atan2(-dx, -dz)))
+        const dv = Math.abs(Math.atan2(dy, Math.hypot(dx, dz)) - dirPitch)
+        if (dh > hCone || dv > vCone) continue
+        const score = dh + dv * 0.3
+        if (score < bs && level.los(eye, c)) (bs = score), (best = v), (bt = dd), (head = false), (legs = false)
       }
     }
     const end = { x: eye.x + dir.x * bt, y: eye.y + dir.y * bt, z: eye.z + dir.z * bt }
     if (best) {
       const fall = w.falloff && bt > w.falloff ? 0.6 : 1
-      const dmg = w.dmg * (head ? HEADSHOT : 1) * fall
+      const dmg = w.dmg * (head ? HEADSHOT : legs ? 0.6 : 1) * fall
       if (best.kind === 'remote') send('hit', { to: best.id, d: Math.round(dmg), w: a.wi, hs: head ? 1 : 0 })
       else damage(best, dmg, a.id, a.wi, head)
       if (a === me) {
@@ -589,7 +608,10 @@ export async function startGame(opts) {
     const n = w.pellets || 1
     const muzzle = a === me ? vmMuzzleWorld() : gunWorld(a)
     for (let i = 0; i < n; i++) {
-      forward(a.yaw + (rand() - 0.5) * 2 * spread, a.pitch + (rand() - 0.5) * 2 * spread, tmpDir)
+      const free = a === me && Math.abs(aimCH.x) + Math.abs(aimCH.y) > 0.002
+      const ay = free ? me.aimYaw : a.yaw
+      const ap = free ? me.aimPitch : a.pitch
+      forward(ay + (rand() - 0.5) * 2 * spread, ap + (rand() - 0.5) * 2 * spread, tmpDir)
       const end = shoot(a, eye, tmpDir, w.melee ? w.range : 160, w)
       if (!w.melee && (a !== me || w.id !== 'hasher' || a.fireCount % 3 === 0)) fx.tracer(muzzle, end, a === me ? 0.04 : 0.07)
     }
@@ -878,8 +900,58 @@ export async function startGame(opts) {
     setWeapon,
   }
 
+  // ---------------------------------------------------------------- pause gadget
+  let pausedAt = 0
+  const solo = () => !room || room.peers.size === 0
+  const gadget = createGadget(wrap, {
+    data() {
+      const left = match.phase === 'live' ? Math.max(0, match.endsAt - (pausedAt || now())) : 0
+      const clock = `${Math.floor(left / 60000)}:${String(Math.floor((left % 60000) / 1000)).padStart(2, '0')}`
+      const rows = [...scores.values()].filter((r) => actors.has(r.id)).sort((a, b) => b.k - a.k).map((r) => ({ ...r, me: r.id === myId }))
+      const mine = scores.get(myId)
+      const goal = mode.id === 'ctk' ? `STEAL THE ${me.team >= 0 ? TEAMS[1 - me.team].name : ''} KEY · ${mode.limit} CAPTURES` : mode.id === 'tdm' ? `TEAM TO ${mode.limit} TAKEDOWNS` : `FIRST TO ${mode.limit} TAKEDOWNS`
+      const status = teams ? `YOU: ${me.team >= 0 ? TEAMS[me.team].name : '—'} · ${teamScore[0]}-${teamScore[1]}` : `YOU: ${mine?.k ?? 0} TAKEDOWNS`
+      return { hp: me.hp, ar: me.armor, clock, live: !solo(), map: def.name, mode: mode.name, goal, status, rows, teams, teamScore, ctk: mode.id === 'ctk', controls: controls.scheme, sens: opts.sens ?? 1, aimAssist: !!opts.aimAssist, invert: !!opts.invert, music: opts.music !== false }
+    },
+    resume() {
+      controls.state.gadget = false
+      if (pausedAt) {
+        // the world was frozen: push every clock forward by the pause
+        const d = now() - pausedAt
+        pausedAt = 0
+        match.endsAt += d
+        if (match.nextAt) match.nextAt += d
+        for (const p of picks) if (p.readyAt) p.readyAt += d
+        for (const K of keys) if (K.at) K.at += d
+        for (const a of actors.values()) for (const k of ['deadAt', 'protectUntil', 'nextFire', 'reloadUntil', 'swapUntil']) if (a[k]) a[k] += d
+      }
+      if (!touchUi) controls.lock()
+    },
+    abort() {
+      const q = new URLSearchParams({ map: def.id, mode: mode.id, nick, bots: opts.bots ?? 3, intro: '0' })
+      if (opts.room) q.set('room', opts.room)
+      location.search = q.toString()
+    },
+    set(k, v) {
+      opts[k] = v
+      if (k === 'controls') controls.scheme = v
+      if (k === 'music') setMusic(v)
+    },
+    sound: (n) => play(n),
+  })
+  function openGadget() {
+    if (gadget.isOpen) return
+    controls.state.gadget = true
+    controls.state.fire = false
+    controls.state.aimHold = false
+    if (solo()) pausedAt = now()
+    controls.unlock()
+    gadget.open()
+  }
+
   // ---------------------------------------------------------------- loop
   let fireHeld = false
+  let gadgetT = 0
   let stepT = 0
   let hostT = 0
   let targetT = 0
@@ -907,16 +979,34 @@ export async function startGame(opts) {
     update(dt) {
       const t = now()
       controls.poll(dt)
+      if (pausedAt) return // solo and the gadget is up: the world waits
       // ----- you
       if (me.alive) {
+        const classic = controls.scheme === 'classic'
+        const wNow = WEAPONS[me.wi]
+        aimMode = classic && controls.aiming()
+        zoomed = !!(wNow.zoom && (classic ? aimMode : controls.state.aim) && t > me.swapUntil)
         const m = controls.move()
-        const speed = (controls.walk() ? 3 : 6.2) * (zoomed ? 0.55 : 1)
+        let fwd = m.y
+        let side = m.x
+        const thumbs = controls.state.usedTouch || controls.state.usedPad
+        if (classic) {
+          // the stick walks and turns; strafing is its own control
+          side = controls.strafe()
+          if (aimMode && !zoomed && thumbs) {
+            aimCH.x += m.x * 1.5 * dt
+            aimCH.y += m.y * 1.5 * dt
+            fwd = 0
+          } else me.yaw -= m.x * (aimMode ? 1.2 : 2.7) * dt
+          if (controls.pad.ry) me.pitch = clamp(me.pitch - controls.pad.ry * 1.9 * dt * (opts.invert ? -1 : 1), -1.45, 1.45)
+          controls.take('jumpQueued')
+        } else if (controls.take('jumpQueued') && me.body.ground) (me.body.vy = 6.6), (me.body.ground = false)
+        const speed = (controls.walk() ? 3 : 6.2) * (zoomed ? 0.55 : aimMode ? 0.45 : 1)
         const fx_ = -Math.sin(me.yaw)
         const fz = -Math.cos(me.yaw)
         const rx = Math.cos(me.yaw)
         const rz = -Math.sin(me.yaw)
-        if (controls.take('jumpQueued') && me.body.ground) (me.body.vy = 6.6), (me.body.ground = false)
-        const landed = moveLocal(me, (fx_ * m.y + rx * m.x) * speed, (fz * m.y + rz * m.x) * speed, dt)
+        const landed = moveLocal(me, (fx_ * fwd + rx * side) * speed, (fz * fwd + rz * side) * speed, dt)
         if (landed) play('land')
         if (me.body.ground && me.speed > 1.5 && (stepT += dt * me.speed) > 2.6) (stepT = 0), play('step', { vol: 0.5 })
         // weapons
@@ -927,16 +1017,16 @@ export async function startGame(opts) {
         if (controls.take('reloadQueued')) startReload(me)
         finishReload(me)
         const w = WEAPONS[me.wi]
-        zoomed = !!(w.zoom && controls.state.aim && t > me.swapUntil)
         const firing = controls.state.fire && match.phase === 'live'
         const repeat = w.auto || controls.state.usedTouch || controls.state.usedPad
-        if (firing && (repeat || !fireHeld)) fire(me)
+        if (firing && (repeat || !fireHeld) && fire(me)) hud.activity()
         fireHeld = controls.state.fire
         checkPickups(me)
         checkKeys(me)
       } else {
         controls.take('jumpQueued')
         zoomed = false
+        aimMode = false
         if (synced && t - me.deadAt > RESPAWN_MS && match.phase !== 'wait') respawn(me)
       }
       // ----- bots
@@ -976,8 +1066,8 @@ export async function startGame(opts) {
         x: round(me.body.x),
         y: round(me.body.y),
         z: round(me.body.z),
-        ry: round(me.yaw, 1000),
-        rx: round(me.pitch, 1000),
+        ry: round(me.aimYaw ?? me.yaw, 1000),
+        rx: round(me.aimPitch ?? me.pitch, 1000),
         w: me.wi,
         f: me.fireCount,
         a: me.alive ? 1 : 0,
@@ -996,9 +1086,22 @@ export async function startGame(opts) {
       // ----- look
       const look = controls.look()
       const sens = (opts.sens ?? 1) * 0.0022 * (zoomed ? 0.32 : 1)
-      if (me.alive) {
-        me.yaw -= look.dx * sens
-        me.pitch = clamp(me.pitch - look.dy * sens * (opts.invert ? -1 : 1), -1.45, 1.45)
+      const inv = opts.invert ? -1 : 1
+      if (me.alive && aimMode && !zoomed) {
+        aimCH.x = clamp(aimCH.x + look.dx * sens * 1.1, -0.85, 0.85)
+        aimCH.y = clamp(aimCH.y - look.dy * sens * 1.1 * inv, -0.8, 0.8)
+        const ex = Math.abs(aimCH.x) - 0.6
+        const ey = Math.abs(aimCH.y) - 0.55
+        if (ex > 0) me.yaw -= Math.sign(aimCH.x) * ex * 7 * dt
+        if (ey > 0) me.pitch = clamp(me.pitch + Math.sign(aimCH.y) * ey * 6 * dt, -1.45, 1.45)
+      } else {
+        if (me.alive) {
+          me.yaw -= look.dx * sens
+          me.pitch = clamp(me.pitch - look.dy * sens * inv, -1.45, 1.45)
+        }
+        const k = Math.max(0, 1 - dt * 12)
+        aimCH.x *= k
+        aimCH.y *= k
       }
       // ----- camera
       const b = me.body
@@ -1008,8 +1111,9 @@ export async function startGame(opts) {
       if (me.alive) {
         bob += dt * me.speed * 1.9 * (me.body.ground ? 1 : 0)
         const bobY = Math.sin(bob * 2) * 0.035 * Math.min(1, me.speed / 6)
+        me.jolt = Math.max(0, (me.jolt || 0) - dt * 4)
         camera.position.set(px, py + EYE + bobY, pz)
-        camera.rotation.set(me.pitch, me.yaw, 0)
+        camera.rotation.set(me.pitch + me.jolt * 0.05, me.yaw + Math.sin(t / 30) * me.jolt * 0.02, 0)
       } else {
         const k = clamp((t - me.deadAt) / 700, 0, 1)
         const e = 1 - (1 - k) ** 3
@@ -1017,19 +1121,29 @@ export async function startGame(opts) {
         camera.rotation.set(lerp(me.pitch, -0.25, e), me.yaw, lerp(0, 0.75, e))
       }
       camPos.copy(camera.position)
+      if (Math.abs(aimCH.x) + Math.abs(aimCH.y) > 0.002) {
+        camera.updateMatrixWorld()
+        aimV.set(aimCH.x, aimCH.y, 0.5).unproject(camera).sub(camera.position).normalize()
+        me.aimYaw = Math.atan2(-aimV.x, -aimV.z)
+        me.aimPitch = Math.asin(clamp(aimV.y, -1, 1))
+      } else {
+        me.aimYaw = me.yaw
+        me.aimPitch = me.pitch
+      }
+      hud.crosshair(aimCH.x, aimCH.y, aimMode && !zoomed)
       const fov = zoomed ? 62 / WEAPONS[4].zoom : baseFov()
       if (camera.fov !== fov) (camera.fov = fov), camera.updateProjectionMatrix()
       hud.scope(zoomed)
 
       // ----- the gun in your hands
       const w = WEAPONS[me.wi]
-      vmMeshes.forEach((m, i) => (m.visible = i === me.wi && me.alive && !zoomed))
+      vmMeshes.forEach((m, i) => (m.visible = i === me.wi && me.alive && !zoomed && !gadget.isOpen))
       me.kick = Math.max(0, me.kick - dt * 9)
       const swapK = clamp((me.swapUntil - t) / 260, 0, 1)
       const relK = me.reloadUntil ? Math.sin(clamp(1 - (me.reloadUntil - t) / (w.reload * 1000 || 1), 0, 1) * Math.PI) : 0
       const sway = Math.sin(bob) * 0.012 * Math.min(1, me.speed / 6)
-      vm.position.set(VM_POS.x + sway, VM_POS.y - Math.abs(Math.cos(bob)) * 0.01 - swapK * 0.25 - relK * 0.12, VM_POS.z + me.kick * 0.05 * (w.kick || 0.5))
-      vm.rotation.set(me.kick * 0.08 * (w.kick || 0.5) - relK * 0.6, 0, relK * 0.3)
+      vm.position.set(VM_POS.x + sway + aimCH.x * 0.06, VM_POS.y - Math.abs(Math.cos(bob)) * 0.01 - swapK * 0.25 - relK * 0.12 + aimCH.y * 0.05, VM_POS.z + me.kick * 0.05 * (w.kick || 0.5))
+      vm.rotation.set(me.kick * 0.08 * (w.kick || 0.5) - relK * 0.6 + aimCH.y * 0.45, -aimCH.x * 0.6, relK * 0.3)
       if (w.melee) vm.position.z -= me.kick * 0.18
       if (me.kick > 0.7 && !w.melee && me.alive && !zoomed) {
         flash.visible = true
@@ -1105,7 +1219,9 @@ export async function startGame(opts) {
         lastShownBoard = showBoard
       }
       hud.tick()
-      if (controls.take('menuQueued')) opts.onMenu?.()
+      if (controls.take('menuQueued') && !gadget.isOpen && match.phase !== 'wait') openGadget()
+      while (controls.state.nav.length) gadget.nav(controls.state.nav.shift())
+      if (gadget.isOpen && (gadgetT += dt) > 0.5) (gadgetT = 0), gadget.refresh()
     },
   })
 
@@ -1125,7 +1241,7 @@ export async function startGame(opts) {
 
   function aimedAt() {
     const eye = eyeOf(me)
-    forward(me.yaw, me.pitch, tmpDir)
+    forward(me.aimYaw ?? me.yaw, me.aimPitch ?? me.pitch, tmpDir)
     const lh = level.raycast(eye.x, eye.y, eye.z, tmpDir.x, tmpDir.y, tmpDir.z, 60)
     let best = null
     let bt = lh ? lh.t : 60

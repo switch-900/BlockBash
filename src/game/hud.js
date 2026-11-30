@@ -36,6 +36,13 @@ export function createHud() {
   }
   const feed = []
   let msgUntil = 0
+  let activeAt = 0 // last time you fought: the HUD fades out a few seconds later
+  let lastHp = 100
+  let lastAr = 0
+  const bars = $('bars')
+  const ammoBox = $('ammo')
+  let cx = 9
+  let cy = 9
   let hitT = 0
   let dmgT = 0
   let dirT = 0
@@ -53,12 +60,43 @@ export function createHud() {
       el.hud.classList.toggle('hidden', !v)
     },
     vitals(hp, armor) {
+      if (hp !== lastHp || armor !== lastAr) activeAt = performance.now()
+      lastHp = hp
+      lastAr = armor
       bar(el.hp, hp, 'hp')
       bar(el.ar, armor, 'ar')
     },
+    /** Ammo as a row of rounds: full ones bright, spent ones dim, then the reserve. */
     ammo(weapon, mag, reserve, reloading) {
-      set('ammoN', el.ammoN, weapon.melee ? '&nbsp;' : reloading ? '<span style="opacity:.6">----</span>' : `${mag}<span style="opacity:.6"> | ${reserve}</span>`)
+      if (weapon.melee) {
+        set('ammoN', el.ammoN, '')
+      } else {
+        const cap = weapon.mag
+        const k = `${weapon.id}:${mag}:${reserve}:${reloading}`
+        if (memo.get('ammoK') !== k) {
+          memo.set('ammoK', k)
+          const rounds = Array.from({ length: cap }, (_, i) => `<i class="${i < mag && !reloading ? 'f' : ''}"></i>`).join('')
+          el.ammoN.innerHTML = `<div class="rounds r-${weapon.id}">${rounds}</div><div class="res">${reloading ? 'RELOADING' : reserve}</div>`
+        }
+      }
       set('ammoW', el.ammoW, esc(weapon.name))
+      if (memo.get('wpn') !== weapon.id) (memo.set('wpn', weapon.id), (activeAt = performance.now()))
+      if (reloading) activeAt = performance.now()
+    },
+    /** Something happened (you fired, got hit, picked up): bring the HUD back. */
+    activity() {
+      activeAt = performance.now()
+    },
+    /** The crosshair, in screen fractions; it roams in classic aim mode. */
+    crosshair(x, y, aiming) {
+      if (Math.abs(x - cx) + Math.abs(y - cy) < 0.002) return
+      cx = x
+      cy = y
+      el.cross.style.left = `${50 + x * 50}%`
+      el.cross.style.top = `${50 - y * 50}%`
+      el.hitm.style.left = el.cross.style.left
+      el.hitm.style.top = el.cross.style.top
+      el.cross.classList.toggle('aim', !!aiming)
     },
     top(html) {
       set('top', el.top, html)
@@ -90,6 +128,7 @@ export function createHud() {
     },
     hurt(angle) {
       dmgT = performance.now()
+      activeAt = dmgT
       el.dmg.classList.add('on')
       if (angle != null) {
         dirT = dmgT
@@ -115,6 +154,9 @@ export function createHud() {
       if (hitT && t - hitT > 90) (hitT = 0), el.hitm.classList.remove('on')
       if (dmgT && t - dmgT > 60) (dmgT = 0), el.dmg.classList.remove('on')
       if (dirT && t - dirT > 80) (dirT = 0), el.dir.classList.remove('on')
+      const awake = t - activeAt < 3500
+      bars.classList.toggle('idle', !awake && lastHp > 30)
+      ammoBox.classList.toggle('idle', !awake)
     },
   }
 }

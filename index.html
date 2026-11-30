@@ -94,6 +94,70 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;color:var(--ink);
 .portrait #touch [data-b=fire]{width:84px;height:84px}
 .rot{display:none;color:var(--or);margin-top:10px}
 @media (orientation:portrait) and (pointer:coarse){.rot{display:block}}
+/* clean console HUD: fades out when you are not fighting */
+#bars,#ammo{transition:opacity .6s}
+#bars.idle,#ammo.idle{opacity:0}
+#bars{width:calc(var(--u)*58)}
+#bars label{display:none}
+.bar{height:calc(var(--u)*3.2);margin-top:calc(var(--u)*1.6);border-width:calc(var(--u)*.5)}
+.bar.hp::before,.bar.ar::before{content:"";position:absolute;margin-left:calc(var(--u)*-7.5);margin-top:calc(var(--u)*-.9);width:calc(var(--u)*4);height:calc(var(--u)*4);background:#d8c040;clip-path:polygon(35% 0,65% 0,65% 35%,100% 35%,100% 65%,65% 65%,65% 100%,35% 100%,35% 65%,0 65%,0 35%,35% 35%)}
+.bar.ar::before{background:#6aa8ff;clip-path:polygon(50% 0,100% 20%,90% 70%,50% 100%,10% 70%,0 20%)}
+#bars{left:calc(var(--u)*16)}
+#ammo .rounds{display:flex;flex-wrap:wrap-reverse;justify-content:flex-end;gap:calc(var(--u)*.7);max-width:calc(var(--u)*70);margin-left:auto}
+#ammo .rounds i{width:calc(var(--u)*2.2);height:calc(var(--u)*6.5);background:rgba(255,255,255,.14);border-radius:calc(var(--u)*.9) calc(var(--u)*.9) 0 0;box-shadow:0 0 0 calc(var(--u)*.3) rgba(0,0,0,.6)}
+#ammo .rounds i.f{background:linear-gradient(#f2d57a 0 38%,#c8962e 38%)}
+#ammo .r-hasher i{width:calc(var(--u)*1.3);height:calc(var(--u)*4)}
+#ammo .r-ledger i{width:calc(var(--u)*3);height:calc(var(--u)*6);border-radius:calc(var(--u)*.4)}#ammo .r-ledger i.f{background:linear-gradient(#c9302a 0 72%,#d8b04a 72%)}
+#ammo .r-nonce i{width:calc(var(--u)*2);height:calc(var(--u)*8)}
+#ammo .res{font-size:calc(var(--u)*5);opacity:.8;margin-top:calc(var(--u)*1.5)}
+#ammo .w{margin-top:calc(var(--u)*1)}
+.touch #ammo .rounds{margin-left:0;justify-content:flex-start}
+#cross{transition:none}#cross.aim i{background:#7dff9a}
+#hitm{transform:translate(-50%,-50%) rotate(45deg)}
+/* the pause gadget: a cold-storage signing device held up to the camera */
+#gadget{position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:center;pointer-events:auto;background:radial-gradient(ellipse at 50% 70%,rgba(0,0,0,.25),rgba(0,0,0,.7));perspective:900px;opacity:0;transition:opacity .25s;z-index:5}
+#gadget.up{opacity:1}
+.gd{position:relative;width:min(88vw,430px);margin-bottom:-2vh;transform:translateY(80%) rotateX(28deg);transition:transform .32s cubic-bezier(.2,.9,.3,1.15);transform-origin:50% 100%}
+#gadget.up .gd{transform:translateY(0) rotateX(10deg)}
+.gd-body{position:relative;background:linear-gradient(160deg,#2b2f35,#16181c 55%,#0d0e11);border-radius:22px 22px 30px 30px;padding:18px 18px 26px;box-shadow:inset 0 2px 0 rgba(255,255,255,.12),inset 0 -6px 0 rgba(0,0,0,.5),0 18px 40px rgba(0,0,0,.6);border:2px solid #0a0b0d}
+.gd-brand{display:flex;align-items:center;gap:8px;font-size:10px;letter-spacing:.2em;color:#8a9099;margin:0 4px 10px}
+.gd-model{margin-left:auto;color:var(--or)}
+.gd-led{width:8px;height:8px;border-radius:50%;background:#4dff7a;box-shadow:0 0 8px #4dff7a;animation:gdled 1.6s infinite}
+@keyframes gdled{50%{opacity:.35}}
+.gd-screen{background:#000;border-radius:8px;padding:10px 12px;border:3px solid #050505;box-shadow:inset 0 0 18px rgba(80,255,220,.08)}
+.gd-scr{color:#d6fff4;font-size:12px;line-height:1.7;min-height:190px;text-shadow:0 0 6px rgba(120,255,220,.35)}
+.gd-status{display:flex;align-items:center;gap:10px;font-size:9px;border-bottom:1px solid #1d3a34;padding-bottom:4px;margin-bottom:6px}
+.gd-clock{margin-left:auto}.gd-net{color:var(--or)}
+.gd-bat{display:inline-flex;gap:2px;padding:2px;border:1px solid #d6fff4;position:relative}
+.gd-bat::after{content:"";position:absolute;right:-4px;top:30%;width:2px;height:40%;background:#d6fff4}
+.gd-bat b{width:6px;height:7px;background:#d6fff4}.gd-bat b.e{background:#123}
+.gd-bat.hp b:not(.e){background:#f2d57a}.gd-bat.ar b:not(.e){background:#7ab8ff}
+.gd-title{font-size:11px;opacity:.7;margin-bottom:4px}
+.gd-text{font-size:10px;opacity:.9}.gd-text.mono{white-space:pre;font-size:9px}
+.gd-item{padding:2px 6px;cursor:pointer}
+.gd-item.sel{background:#d6fff4;color:#000;text-shadow:none}
+.gd-more{font-size:9px;opacity:.6;text-align:center}
+.gd-hint{font-size:8px;color:#6a707a;text-align:center;margin-top:10px;letter-spacing:.08em}
+.gd-key{position:absolute;top:-16px;width:74px;height:26px;border:0;border-radius:8px 8px 3px 3px;background:linear-gradient(#3a3f46,#22262b);color:#9aa2ab;font:inherit;font-size:11px;cursor:pointer;box-shadow:0 -2px 0 rgba(255,255,255,.08) inset;z-index:2}
+.gd-key.l{left:44px}.gd-key.r{right:44px}
+.gd-key.on{transform:translateY(4px);background:var(--or);color:#1a0d00}
+.gd-usb{position:absolute;left:50%;bottom:-8px;width:40px;height:10px;margin-left:-20px;background:#0a0b0d;border-radius:0 0 4px 4px}
+.gd-thumb{position:absolute;bottom:-34px;width:96px;height:120px;background:linear-gradient(160deg,#d3a07a,#a5704d);border-radius:46px 46px 20px 20px;z-index:-1}
+.gd-thumb.l{left:-34px;transform:rotate(24deg)}.gd-thumb.r{right:-34px;transform:rotate(-24deg)}
+/* the opening */
+#intro{position:absolute;inset:0;z-index:10;background:#000;pointer-events:auto;transition:opacity .38s}
+#intro.out{opacity:0}
+.i-stage{position:absolute;inset:0}
+.i-flash{position:absolute;inset:0;background:#fff8ea;opacity:0;transition:opacity .9s;pointer-events:none}.i-flash.on{opacity:1;transition:none}
+.i-title{position:absolute;left:0;right:0;bottom:6%;text-align:center;opacity:0;transform:scale(3);pointer-events:none}
+.i-title.on{opacity:1;transform:scale(1);transition:transform .22s cubic-bezier(.3,1.6,.5,1),opacity .1s}
+.i-name{font-size:clamp(26px,6.5vw,64px);color:var(--or);text-shadow:5px 5px 0 #3a1a00,0 0 40px rgba(247,147,26,.5);letter-spacing:.06em}
+.i-sub{margin-top:14px;font-size:clamp(8px,1.6vw,13px);opacity:.85;letter-spacing:.1em}
+.i-press{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:28px;background:radial-gradient(ellipse at 50% 45%,#1b140a 0,#000 70%)}
+.i-logo{font-size:clamp(26px,7vw,64px);color:var(--or);text-shadow:4px 4px 0 #3a1a00;letter-spacing:.06em}
+.i-blink{font-size:clamp(12px,2.4vw,18px);animation:iblink 1s steps(2) infinite}@keyframes iblink{50%{opacity:0}}
+.i-small{font-size:9px;opacity:.45;letter-spacing:.14em}
+.i-skip{position:absolute;right:14px;bottom:12px;font-size:9px;opacity:.45}
 </style>
 </head>
 <body>

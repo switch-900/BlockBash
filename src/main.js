@@ -11,6 +11,8 @@ import { MAPS } from './game/maps.js'
 import { startGame } from './game/game.js'
 import { initAudio, setMusic, play } from './game/audio.js'
 import { AGENT_NAMES } from './game/util.js'
+import { loadAvatarKit } from './game/avatar.js'
+import { runIntro } from './intro.js'
 
 document.title = GAME.title
 const params = new URLSearchParams(location.search)
@@ -31,6 +33,7 @@ const settings = {
   invert: flag('invert', false),
   music: flag('music', true),
   avatars: flag('avatars', true),
+  controls: params.get('controls') === 'modern' ? 'modern' : 'classic',
   sens: Math.max(0.2, Math.min(4, Number(params.get('sens') ?? 1) || 1)),
   mesh: params.get('mesh') === 'local' ? 'local' : undefined,
 }
@@ -68,13 +71,17 @@ function renderMenu() {
     </div></div>
     <div class="sec"><div class="lbl">OPTIONS</div><div class="row">
       ${tog('lowres', 'RETRO 240P')} ${tog('wobble', 'VERTEX WOBBLE')} ${tog('r43', '4:3 SCREEN')} ${tog('aimAssist', 'AUTO-AIM')} ${tog('invert', 'INVERT LOOK')} ${tog('music', 'MUSIC')} ${tog('avatars', 'SATOSHI AVATARS')}
+      <button class="tog on" data-ctl>CONTROLS: ${settings.controls.toUpperCase()}</button>
       <button class="tog" data-bots>BOTS WHEN ALONE: ${settings.bots}</button>
       <button class="tog" data-sens>LOOK SPEED: ${settings.sens.toFixed(1)}</button>
     </div></div>
     <button id="go">DEPLOY</button>
     <div class="row"><button class="tog resume" id="resume">RESUME</button> <button class="tog resume" id="change">CHANGE MISSION</button></div>
-    <div class="foot"><div class="rot">TIP: TURN YOUR PHONE SIDEWAYS FOR THE WIDEST VIEW</div>MOUSE + WASD · CLICK TO FIRE · RIGHT CLICK / E ZOOM · R RELOAD · 1-5 / WHEEL / Q WEAPONS · SPACE JUMP · TAB SCORES · ESC MENU<br>
-    PHONE: LEFT THUMB MOVES, RIGHT THUMB LOOKS · GAMEPAD SUPPORTED<br>
+    <div class="foot"><div class="rot">TIP: TURN YOUR PHONE SIDEWAYS FOR THE WIDEST VIEW</div>${
+      settings.controls === 'classic'
+        ? 'CLASSIC: W/S WALK · A/D TURN · Q/E STRAFE · MOUSE LOOKS · CLICK FIRES · HOLD RIGHT CLICK TO AIM · R RELOAD · X / WHEEL / 1-5 WEAPONS · TAB SCORES · ESC PAUSE<br>PHONE: LEFT STICK WALKS + TURNS · RIGHT THUMB LOOKS · HOLD AIM FOR A FREE CROSSHAIR<br>GAMEPAD: LEFT STICK WALKS + TURNS · RIGHT STICK STRAFES + LOOKS · RT FIRE · HOLD LT AIM · A WEAPON<br>'
+        : 'MODERN: MOUSE + WASD · CLICK FIRE · RIGHT CLICK / E ZOOM · SPACE JUMP · R RELOAD · Q / WHEEL / 1-5 WEAPONS · TAB SCORES · ESC PAUSE<br>'
+    }
     BUILT ON THE NEXUS STACK · PLAYERS MEET OVER LUMAMESH · NO SERVER</div>`
 }
 
@@ -90,7 +97,8 @@ menu.addEventListener('click', (e) => {
     if (t.dataset.tog === 'music') setMusic(settings.music)
     renderMenu()
     if (game) menu.classList.add('paused')
-  } else if (t.hasAttribute('data-bots') && !game) (settings.bots = (settings.bots + 1) % 8), renderMenu()
+  } else if (t.hasAttribute('data-ctl')) (settings.controls = settings.controls === 'classic' ? 'modern' : 'classic'), renderMenu()
+  else if (t.hasAttribute('data-bots') && !game) (settings.bots = (settings.bots + 1) % 8), renderMenu()
   else if (t.hasAttribute('data-sens')) (settings.sens = settings.sens >= 3 ? 0.4 : Math.round((settings.sens + 0.2) * 10) / 10), renderMenu()
   else if (t.id === 'go') deploy()
   else if (t.id === 'resume') resume()
@@ -150,5 +158,18 @@ function resume() {
   game?.controls?.lock()
 }
 
-renderMenu()
-if (params.has('go')) deploy()
+// start reading the avatar from chain straight away: the intro and the match both use it
+if (settings.avatars) loadAvatarKit().catch(() => {})
+
+if (params.has('go')) {
+  renderMenu()
+  deploy()
+} else if (params.get('intro') === '0') renderMenu()
+else {
+  menu.classList.add('hidden')
+  runIntro({ avatars: settings.avatars, height: () => height }).then(() => {
+    menu.classList.remove('hidden')
+    renderMenu()
+    setMusic(settings.music)
+  })
+}

@@ -23,7 +23,11 @@ export function createControls(canvas, touchRoot) {
     touchY: 0,
     usedTouch: false,
     usedPad: false,
+    aimHold: false, // classic: held aim button (right mouse, AIM, left trigger)
+    gadget: false, // the pause gadget is open: route keys and pad to it
+    nav: [], // gadget navigation queued: 'prev' | 'next' | 'ok' | 'back'
   }
+  let scheme = 'classic'
   let locked = false
   const want = { lock: true }
 
@@ -37,11 +41,16 @@ export function createControls(canvas, touchRoot) {
     if (e.button === 0 && !locked && want.lock) canvas.requestPointerLock?.()?.catch?.(() => {})
     if (!locked) return
     if (e.button === 0) state.fire = true
-    if (e.button === 2) state.aim = !state.aim
+    if (e.button === 2) {
+      state.aimHold = true
+      if (scheme === 'modern') state.aim = !state.aim
+    }
   })
   addEventListener('mouseup', (e) => {
     if (e.button === 0) state.fire = false
+    if (e.button === 2) state.aimHold = false
   })
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault())
   canvas.addEventListener('wheel', (e) => (state.swap += e.deltaY > 0 ? 1 : -1), { passive: true })
   document.addEventListener('pointerlockchange', () => {
     locked = document.pointerLockElement === canvas
@@ -53,12 +62,19 @@ export function createControls(canvas, touchRoot) {
 
   const onKey = (e) => {
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName)) return
-    if (e.code === 'Space') (state.jumpQueued = true), e.preventDefault()
+    if (state.gadget) {
+      const k = { ArrowLeft: 'prev', ArrowUp: 'prev', KeyA: 'prev', KeyW: 'prev', ArrowRight: 'next', ArrowDown: 'next', KeyD: 'next', KeyS: 'next', Enter: 'ok', Space: 'ok', Escape: 'back', KeyP: 'back', Backspace: 'back' }[e.code]
+      if (k) (state.nav.push(k), e.preventDefault())
+      return
+    }
+    if (e.code === 'KeyP' || (e.code === 'Escape' && !locked)) state.menuQueued = true
+    else if (e.code === 'Space') (state.jumpQueued = true), e.preventDefault()
     else if (e.code === 'KeyR') state.reloadQueued = true
-    else if (e.code === 'KeyQ') state.swap += 1
+    else if (e.code === 'KeyQ' && scheme === 'modern') state.swap += 1
+    else if (e.code === 'KeyX' || e.code === 'KeyC') state.swap += 1
     else if (e.code === 'Tab') (state.board = true), e.preventDefault()
     else if (/^Digit[1-5]$/.test(e.code)) state.select = Number(e.code.slice(5)) - 1
-    else if (e.code === 'KeyE' || e.code === 'KeyF') state.aim = !state.aim
+    else if ((e.code === 'KeyE' && scheme === 'modern') || e.code === 'KeyF') state.aim = !state.aim
   }
   addEventListener('keydown', onKey)
   addEventListener('keyup', (e) => {
@@ -83,7 +99,10 @@ export function createControls(canvas, touchRoot) {
         else if (b === 'jump') state.jumpQueued = true
         else if (b === 'swap') state.swap += 1
         else if (b === 'reload') state.reloadQueued = true
-        else if (b === 'aim') state.aim = !state.aim
+        else if (b === 'aim') {
+          if (scheme === 'classic') state.aimHold = true
+          else state.aim = !state.aim
+        }
         else if (b === 'board') state.board = !state.board
         else if (b === 'menu') state.menuQueued = true
       })
@@ -98,6 +117,7 @@ export function createControls(canvas, touchRoot) {
         el.classList.remove('on')
         last = null
         if (b === 'fire') state.fire = false
+        if (b === 'aim') state.aimHold = false
       }
       el.addEventListener('pointerup', up)
       el.addEventListener('pointercancel', up)
@@ -108,11 +128,12 @@ export function createControls(canvas, touchRoot) {
   })
 
   // ---------------------------------------------------------------- gamepad
-  const pad = { move: { x: 0, y: 0 }, prev: [] }
+  const pad = { move: { x: 0, y: 0 }, rx: 0, ry: 0, aim: false, prev: [] }
   const dead = (v) => (Math.abs(v) < 0.18 ? 0 : (v - Math.sign(v) * 0.18) / 0.82)
   function pollPad(dt) {
     const gp = navigator.getGamepads?.().find((g) => g && g.connected)
-    pad.move.x = pad.move.y = 0
+    pad.move.x = pad.move.y = pad.rx = pad.ry = 0
+    pad.aim = false
     if (!gp) return
     const ax = gp.axes
     const btn = (i) => !!gp.buttons[i]?.pressed
@@ -121,14 +142,28 @@ export function createControls(canvas, touchRoot) {
     pad.move.y = -dead(ax[1] || 0)
     const lx = dead(ax[2] || 0)
     const ly = dead(ax[3] || 0)
-    if (lx || ly || pad.move.x || pad.move.y) state.usedPad = true
-    state.lookX += lx * 900 * dt
-    state.lookY += ly * 650 * dt
-    if (state.usedPad) state.fire = btn(7) || btn(5)
-    if (pressed(0)) state.jumpQueued = true
-    if (pressed(2)) state.reloadQueued = true
-    if (pressed(3) || pressed(4)) state.swap += 1
-    if (pressed(6)) state.aim = !state.aim
+    if (lx || ly || pad.move.x || pad.move.y || gp.buttons.some((b) => b.pressed)) state.usedPad = true
+    if (state.gadget) {
+      if (pressed(14) || pressed(12)) state.nav.push('prev')
+      if (pressed(15) || pressed(13)) state.nav.push('next')
+      if (pressed(0)) state.nav.push('ok')
+      if (pressed(1) || pressed(9)) state.nav.push('back')
+      pad.move.x = pad.move.y = 0
+      pad.prev = gp.buttons.map((b) => b.pressed)
+      return
+    }
+    pad.rx = lx
+    pad.ry = ly
+    if (scheme === 'modern') {
+      state.lookX += lx * 900 * dt
+      state.lookY += ly * 650 * dt
+    }
+    if (state.usedPad) state.fire = btn(7)
+    if (pressed(0)) (scheme === 'classic' ? (state.swap += 1) : (state.jumpQueued = true))
+    if (pressed(2) || pressed(1)) state.reloadQueued = true
+    if (pressed(3) || pressed(4) || pressed(5)) state.swap += 1
+    pad.aim = scheme === 'classic' && btn(6)
+    if (scheme === 'modern' && pressed(6)) state.aim = !state.aim
     if (pressed(9)) state.menuQueued = true
     state.board = state.board && !state.usedPad ? state.board : btn(8)
     pad.prev = gp.buttons.map((b) => b.pressed)
@@ -137,6 +172,23 @@ export function createControls(canvas, touchRoot) {
   return {
     state,
     buttons,
+    pad,
+    get scheme() {
+      return scheme
+    },
+    set scheme(v) {
+      scheme = v === 'modern' ? 'modern' : 'classic'
+      state.aim = state.aimHold = false
+      buttons.jump?.classList.toggle('hidden', scheme === 'classic')
+      if (buttons.aim) buttons.aim.textContent = scheme === 'classic' ? 'AIM' : 'ZOOM'
+    },
+    /** Classic aim mode is held: right mouse, the AIM button or the left trigger. */
+    aiming: () => scheme === 'classic' && (state.aimHold || pad.aim),
+    /** Classic strafe, -1..1: Q / E keys and the right stick across. */
+    strafe() {
+      const k = (base.pressed('KeyE') ? 1 : 0) - (base.pressed('KeyQ') ? 1 : 0)
+      return Math.max(-1, Math.min(1, k + pad.rx))
+    },
     get locked() {
       return locked
     },
