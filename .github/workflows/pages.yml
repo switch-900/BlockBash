@@ -32,9 +32,9 @@ jobs:
       - run: npm ci
       - run: npm run build:inscribe -- --no-open
 
-      # the launcher at the root; at build/index.html your game with a "Ready to inscribe"
-      # button; and at inscribe.html the page listing what would be inscribed
-      - run: mkdir -p _site/build && cp tools/launcher.html _site/index.html && cp dist/test.html _site/build/index.html && cp dist/inscribe.html _site/inscribe.html
+      # the launcher at the root and, at build/index.html, the game exactly as it would be
+      # inscribed: no "Ready to inscribe" button and no fee note on the test page
+      - run: mkdir -p _site/build && cp tools/launcher.html _site/index.html && cp dist/index.html _site/build/index.html
 
       - uses: actions/upload-pages-artifact@v3
         with:

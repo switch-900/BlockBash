@@ -55,10 +55,9 @@ A starter kit for games and apps that live on Bitcoin as inscriptions, and in Bi
 
 The heavy parts (3D engine, physics, wallets, multiplayer, Bitmap data) are **already inscribed**. Your game loads them from the chain, so the file you inscribe holds little more than your own code. The starter builds to about 6 KB.
 
-[![Ready to inscribe: open here](https://img.shields.io/badge/Ready_to_inscribe-Open_here-f7931a?style=for-the-badge&logo=bitcoin&logoColor=white)](https://switch-900.github.io/BlockBash/inscribe.html)
 [![Play it on ordinals.com](https://img.shields.io/badge/Play_it-on_ordinals.com-1b2233?style=for-the-badge)](https://switch-900.github.io/BlockBash/)
 
-> These buttons open this game's test page and inscribe page, once GitHub Pages is turned on for this repository (Settings → Pages → Source: GitHub Actions).
+> This button opens the game's test page on ordinals.com. The test page shows the game exactly as it would be inscribed, with no inscribe button and no fee note on it.
 
 ## Quick start
 
@@ -140,7 +139,7 @@ Your repository can publish a test page that runs your latest build on ordinals.
 
 The page goes straight to your game on ordinals.com. Add `?bitmap=800000` or `?nick=alice` to the address as usual.
 
-When you are happy with it, press **Ready to inscribe** in the corner: the [0rdinals inscriber](https://0rdinals.com/oodinals#json) opens with that build already loaded (see [step 7](#7-inscribe) for what to check there). The button is only on the test page: it is not part of the file you inscribe. The test page is public, so anyone who has the address can see your game and use the button.
+This repository's test page has no **Ready to inscribe** button: it publishes the plain build. To inscribe, run `npm run build:inscribe` locally (see [step 7](#7-inscribe)).
 
 | If | Then |
 |---|---|
