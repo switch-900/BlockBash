@@ -1,6 +1,6 @@
 // The opening. The start screen is the hash tunnel itself, turning slowly
-// under the title and PRESS START. Pressing start dives down the tunnel toward
-// the light and flies straight through it into an open white space, where
+// under the title and PRESS START, with a glowing Bitcoin at the far end.
+// Pressing start dives down the tunnel and flies straight through the coin into an open white space, where
 // Satoshi stands with his pistol as the title lands. Any tap, key or button skips.
 
 import * as THREE from 'three'
@@ -82,7 +82,12 @@ export function runIntro({ avatars = true, height = () => null } = {}) {
       tunnel.add(m)
       rings.push(m)
     }
-    const light = new THREE.Mesh(new THREE.CircleGeometry(2.4, 40), new THREE.MeshBasicMaterial({ color: WHITE, fog: false, transparent: true, opacity: 0.25 }))
+    // a Bitcoin waits at the end of the tunnel, with a glow around it
+    const light = new THREE.Group()
+    const coin = new THREE.Mesh(new THREE.CircleGeometry(1.6, 48), new THREE.MeshBasicMaterial({ map: coinTexture(), transparent: true, fog: false }))
+    const halo = new THREE.Mesh(new THREE.PlaneGeometry(7, 7), new THREE.MeshBasicMaterial({ map: haloTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }))
+    halo.position.z = -0.05
+    light.add(halo, coin)
     tunnel.add(light)
 
     // ---------------------------------------------------------------- the white space
@@ -148,6 +153,9 @@ export function runIntro({ avatars = true, height = () => null } = {}) {
           tunnel.rotation.z += dt * speed
           light.position.set(0, 0, camera.position.z - 30)
           light.lookAt(camera.position)
+          // the coin keeps upright and rocks gently while the tunnel turns around it
+          coin.rotation.z = Math.sin(now / 900) * 0.12
+          halo.material.opacity = 0.6 + Math.sin(now / 400) * 0.15
         }
         if (!started) {
           // the start screen: drifting slowly down the tunnel
@@ -165,9 +173,9 @@ export function runIntro({ avatars = true, height = () => null } = {}) {
           camera.position.y = Math.cos(t * 1.3) * 0.2
           camera.rotation.set(0, 0, t * 0.35)
           turnRings(0.5)
-          const g = Math.max(0, (t - 2.4) / (DIVE_S - 2.4))
-          light.material.opacity = 0.25 + g * 0.75
-          light.scale.setScalar(0.4 + g * g * 10)
+          // the coin swells until it fills the screen and you fly through it
+          const g = Math.max(0, (t - 2.2) / (DIVE_S - 2.2))
+          light.scale.setScalar(0.5 + g * g * 12)
           return
         }
         if (!inWhite) {
@@ -230,6 +238,59 @@ function hashTexture() {
   t.colorSpace = THREE.SRGBColorSpace
   t.anisotropy = 4
   return t
+}
+
+/** An orange Bitcoin coin: a rim, a face, and the tilted B with its two strokes. */
+function coinTexture() {
+  const c = document.createElement('canvas')
+  c.width = c.height = 512
+  const g = c.getContext('2d')
+  const R = 256
+  g.fillStyle = '#c86f05'
+  g.beginPath()
+  g.arc(R, R, R - 2, 0, Math.PI * 2)
+  g.fill()
+  const face = g.createRadialGradient(R - 70, R - 90, 20, R, R, R - 26)
+  face.addColorStop(0, '#ffb54a')
+  face.addColorStop(1, '#f7931a')
+  g.fillStyle = face
+  g.beginPath()
+  g.arc(R, R, R - 26, 0, Math.PI * 2)
+  g.fill()
+  g.strokeStyle = 'rgba(255,230,180,.45)'
+  g.lineWidth = 6
+  g.beginPath()
+  g.arc(R, R, R - 40, 0, Math.PI * 2)
+  g.stroke()
+  g.translate(R, R)
+  g.rotate(0.24)
+  g.fillStyle = '#ffffff'
+  g.font = '900 300px "Arial Black", Arial, Helvetica, sans-serif'
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  g.fillText('B', 6, 12)
+  // the two strokes through the top and bottom of the B
+  for (const x of [-34, 22]) {
+    g.fillRect(x, -150, 26, 52)
+    g.fillRect(x, 100, 26, 52)
+  }
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  t.anisotropy = 4
+  return t
+}
+
+function haloTexture() {
+  const c = document.createElement('canvas')
+  c.width = c.height = 256
+  const g = c.getContext('2d')
+  const grad = g.createRadialGradient(128, 128, 30, 128, 128, 128)
+  grad.addColorStop(0, 'rgba(255,200,120,.85)')
+  grad.addColorStop(0.35, 'rgba(247,147,26,.4)')
+  grad.addColorStop(1, 'rgba(247,147,26,0)')
+  g.fillStyle = grad
+  g.fillRect(0, 0, 256, 256)
+  return new THREE.CanvasTexture(c)
 }
 
 /** A soft round shadow for him to stand on in the white. */
