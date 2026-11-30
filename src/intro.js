@@ -1,5 +1,5 @@
 // The opening. The start screen is the hash tunnel itself, turning slowly
-// under the title and PRESS START, with a glowing Bitcoin at the far end.
+// under the title and PRESS START, with a white disc bearing a black Bitcoin B at the far end.
 // Pressing start dives down the tunnel and flies straight through the coin into an open white space, where
 // Satoshi stands with his pistol as the title lands. Any tap, key or button skips.
 
@@ -87,6 +87,9 @@ export function runIntro({ avatars = true, height = () => null } = {}) {
     const coin = new THREE.Mesh(new THREE.CircleGeometry(1.6, 48), new THREE.MeshBasicMaterial({ map: coinTexture(), transparent: true, fog: false }))
     const halo = new THREE.Mesh(new THREE.PlaneGeometry(7, 7), new THREE.MeshBasicMaterial({ map: haloTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }))
     halo.position.z = -0.05
+    // drawn over the tunnel walls, so as it grows it swallows the view instead of being cut up by them
+    for (const m of [halo, coin]) (m.material.depthTest = false), (m.renderOrder = 10)
+    coin.renderOrder = 11
     light.add(halo, coin)
     tunnel.add(light)
 
@@ -240,31 +243,19 @@ function hashTexture() {
   return t
 }
 
-/** An orange Bitcoin coin: a rim, a face, and the tilted B with its two strokes. */
+/** A white disc with the Bitcoin B in black: the tilted B with its two strokes. */
 function coinTexture() {
   const c = document.createElement('canvas')
   c.width = c.height = 512
   const g = c.getContext('2d')
   const R = 256
-  g.fillStyle = '#c86f05'
+  g.fillStyle = '#f3eee3'
   g.beginPath()
   g.arc(R, R, R - 2, 0, Math.PI * 2)
   g.fill()
-  const face = g.createRadialGradient(R - 70, R - 90, 20, R, R, R - 26)
-  face.addColorStop(0, '#ffb54a')
-  face.addColorStop(1, '#f7931a')
-  g.fillStyle = face
-  g.beginPath()
-  g.arc(R, R, R - 26, 0, Math.PI * 2)
-  g.fill()
-  g.strokeStyle = 'rgba(255,230,180,.45)'
-  g.lineWidth = 6
-  g.beginPath()
-  g.arc(R, R, R - 40, 0, Math.PI * 2)
-  g.stroke()
   g.translate(R, R)
   g.rotate(0.24)
-  g.fillStyle = '#ffffff'
+  g.fillStyle = '#0a0806'
   g.font = '900 300px "Arial Black", Arial, Helvetica, sans-serif'
   g.textAlign = 'center'
   g.textBaseline = 'middle'
@@ -285,9 +276,9 @@ function haloTexture() {
   c.width = c.height = 256
   const g = c.getContext('2d')
   const grad = g.createRadialGradient(128, 128, 30, 128, 128, 128)
-  grad.addColorStop(0, 'rgba(255,200,120,.85)')
-  grad.addColorStop(0.35, 'rgba(247,147,26,.4)')
-  grad.addColorStop(1, 'rgba(247,147,26,0)')
+  grad.addColorStop(0, 'rgba(255,250,240,.9)')
+  grad.addColorStop(0.35, 'rgba(255,240,215,.35)')
+  grad.addColorStop(1, 'rgba(255,230,200,0)')
   g.fillStyle = grad
   g.fillRect(0, 0, 256, 256)
   return new THREE.CanvasTexture(c)
