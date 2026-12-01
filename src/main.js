@@ -35,6 +35,7 @@ const settings = {
   wobble: flag('wobble', false),
   r43: flag('r43', false),
   aimAssist: flag('assist', true),
+  aimToggle: flag('aimtoggle', false),
   invert: flag('invert', false),
   music: flag('music', true),
   avatars: flag('avatars', true),

@@ -69,7 +69,7 @@ export function createMenu({ root, settings, height, onDeploy }) {
               <button class="lg-note" data-bots>BOTS WHEN ALONE: ${settings.bots}</button>
               <button class="lg-note" data-diff>BOTS: ${settings.difficulty.toUpperCase()}</button>
               <button class="lg-note" data-sens>LOOK SPEED: ${settings.sens.toFixed(1)}</button>
-              ${check('aimAssist', 'AUTO-AIM')} ${check('invert', 'INVERT LOOK')} ${check('music', 'MUSIC')}
+              ${check('aimAssist', 'AUTO-AIM')} ${check('aimToggle', 'AIM TOGGLES')} ${check('invert', 'INVERT LOOK')} ${check('music', 'MUSIC')}
               ${check('avatars', 'SATOSHI VRM')} ${check('lowres', 'RETRO 240P')} ${check('wobble', 'VERTEX WOBBLE')} ${check('r43', '4:3 SCREEN')}
             </div>
           </section>
@@ -95,8 +95,8 @@ export function createMenu({ root, settings, height, onDeploy }) {
         </div>
         <div class="lg-foot"><div class="rot">TIP: TURN YOUR PHONE SIDEWAYS FOR THE WIDEST VIEW</div>${
           settings.controls === 'classic'
-            ? 'CLASSIC: W/S WALK · A/D SIDE-STEP · MOUSE OR Q/E TURNS · CLICK FIRES · HOLD RIGHT CLICK TO AIM · R RELOAD · X / WHEEL / 1-6 WEAPONS · 6 DUST MINES · TAB SCORES · ESC PAUSE<br>PHONE: LEFT STICK WALKS + SIDE-STEPS · RIGHT THUMB TURNS + LOOKS · HOLD AIM FOR A FREE CROSSHAIR<br>GAMEPAD: LEFT STICK WALKS + SIDE-STEPS · RIGHT STICK TURNS + LOOKS · RT FIRE · HOLD LT AIM · A WEAPON'
-            : 'MODERN: MOUSE + WASD · CLICK FIRE · RIGHT CLICK / E ZOOM · SPACE JUMP · R RELOAD · Q / WHEEL / 1-6 WEAPONS · TAB SCORES · ESC PAUSE'
+            ? 'CLASSIC: W/S WALK · A/D SIDE-STEP · MOUSE, ARROWS OR Q/E TURN · CLICK OR SPACE FIRES · HOLD RIGHT CLICK OR F TO AIM (ARROWS STEER IT) · R RELOAD · X / WHEEL / 1-6 WEAPONS · 6 DUST MINES · TAB SCORES · ESC PAUSE<br>PHONE: LEFT STICK WALKS + SIDE-STEPS · RIGHT THUMB TURNS + LOOKS · HOLD AIM FOR A FREE CROSSHAIR<br>GAMEPAD: LEFT STICK WALKS + SIDE-STEPS · RIGHT STICK TURNS + LOOKS · RT FIRE · HOLD LT AIM · A WEAPON'
+            : 'MODERN: MOUSE + WASD · ARROWS LOOK · CLICK FIRE · RIGHT CLICK / E ZOOM · SPACE JUMP · R RELOAD · Q / WHEEL / 1-6 WEAPONS · TAB SCORES · ESC PAUSE'
         }<br>${esc(GAME.title)} · BUILT ON THE NEXUS STACK · PLAYERS MEET OVER LUMAMESH · NO SERVER</div>
       </div>`
     mountTurntable()

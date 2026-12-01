@@ -28,6 +28,8 @@ export function createControls(canvas, touchRoot) {
     nav: [], // gadget navigation queued: 'prev' | 'next' | 'ok' | 'back'
   }
   let scheme = 'classic'
+  let aimToggle = false // classic aim: press once to aim, again to stop (easier on a touchpad)
+  let aimLatch = false
   let locked = false
   const want = { lock: true }
 
@@ -42,8 +44,9 @@ export function createControls(canvas, touchRoot) {
     if (!locked) return
     if (e.button === 0) state.fire = true
     if (e.button === 2) {
-      state.aimHold = true
       if (scheme === 'modern') state.aim = !state.aim
+      else if (aimToggle) aimLatch = !aimLatch
+      else state.aimHold = true
     }
   })
   addEventListener('mouseup', (e) => {
@@ -55,7 +58,7 @@ export function createControls(canvas, touchRoot) {
   document.addEventListener('pointerlockchange', () => {
     locked = document.pointerLockElement === canvas
     if (!locked) {
-      state.fire = false
+      state.fire = state.fireKey = false
       state.menuQueued = true
     }
   })
@@ -68,7 +71,13 @@ export function createControls(canvas, touchRoot) {
       return
     }
     if (e.code === 'KeyP' || (e.code === 'Escape' && !locked)) state.menuQueued = true
-    else if (e.code === 'Space') (state.jumpQueued = true), e.preventDefault()
+    // classic has no jumping: Space fires, so a laptop can play without the touchpad
+    else if (e.code === 'Space') (scheme === 'classic' ? (state.fireKey = true) : (state.jumpQueued = true)), e.preventDefault()
+    else if (/^Arrow/.test(e.code)) e.preventDefault()
+    else if (e.code === 'KeyF' && scheme === 'classic') {
+      if (aimToggle) !e.repeat && (aimLatch = !aimLatch)
+      else state.aimKey = true
+    }
     else if (e.code === 'KeyR') state.reloadQueued = true
     else if (e.code === 'KeyQ' && scheme === 'modern') state.swap += 1
     else if (e.code === 'KeyX' || e.code === 'KeyC') state.swap += 1
@@ -79,7 +88,10 @@ export function createControls(canvas, touchRoot) {
   addEventListener('keydown', onKey)
   addEventListener('keyup', (e) => {
     if (e.code === 'Tab') state.board = false
+    if (e.code === 'Space') state.fireKey = false
+    if (e.code === 'KeyF') state.aimKey = false
   })
+  addEventListener('blur', () => (state.fireKey = state.aimKey = state.aimHold = false))
 
   // ---------------------------------------------------------------- touch buttons
   const buttons = {}
@@ -100,8 +112,9 @@ export function createControls(canvas, touchRoot) {
         else if (b === 'swap') state.swap += 1
         else if (b === 'reload') state.reloadQueued = true
         else if (b === 'aim') {
-          if (scheme === 'classic') state.aimHold = true
-          else state.aim = !state.aim
+          if (scheme === 'modern') state.aim = !state.aim
+          else if (aimToggle) aimLatch = !aimLatch
+          else state.aimHold = true
         }
         else if (b === 'board') state.board = !state.board
         else if (b === 'menu') state.menuQueued = true
@@ -178,17 +191,35 @@ export function createControls(canvas, touchRoot) {
     },
     set scheme(v) {
       scheme = v === 'modern' ? 'modern' : 'classic'
-      state.aim = state.aimHold = false
+      state.aim = state.aimHold = state.aimKey = state.fireKey = aimLatch = false
       buttons.jump?.classList.toggle('hidden', scheme === 'classic')
       if (buttons.aim) buttons.aim.textContent = scheme === 'classic' ? 'AIM' : 'ZOOM'
     },
-    /** Classic aim mode is held: right mouse, the AIM button or the left trigger. */
-    aiming: () => scheme === 'classic' && (state.aimHold || pad.aim),
-    /** Q / E alone, -1..1: turning while the right stick steers the crosshair. */
+    /** Classic aim mode: right mouse, F, the AIM button or the left trigger (held, or toggled). */
+    aiming: () => scheme === 'classic' && (state.aimHold || state.aimKey || aimLatch || pad.aim),
+    get aimToggle() {
+      return aimToggle
+    },
+    set aimToggle(v) {
+      aimToggle = !!v
+      aimLatch = state.aimHold = false
+    },
+    /** Stop aiming (a toggled aim ends when you go down). */
+    dropAim() {
+      aimLatch = false
+    },
+    /** Fire held: mouse, Space (classic), the FIRE button or the right trigger. */
+    firing: () => !!(state.fire || state.fireKey),
+    /** Q / E alone, -1..1: turning while the crosshair is steered. */
     keyTurn: () => (base.pressed('KeyE') ? 1 : 0) - (base.pressed('KeyQ') ? 1 : 0),
-    /** Classic turning, -1..1 (positive turns right): Q / E keys and the right stick across. */
+    /** The arrow keys, -1..1 each: x right, y down. They turn and look, or steer the crosshair while aiming. */
+    arrows: () => ({
+      x: (base.pressed('ArrowRight') ? 1 : 0) - (base.pressed('ArrowLeft') ? 1 : 0),
+      y: (base.pressed('ArrowDown') ? 1 : 0) - (base.pressed('ArrowUp') ? 1 : 0),
+    }),
+    /** Classic turning, -1..1 (positive turns right): Q / E, the left and right arrows, the right stick across. */
     turn() {
-      const k = (base.pressed('KeyE') ? 1 : 0) - (base.pressed('KeyQ') ? 1 : 0)
+      const k = (base.pressed('KeyE') || base.pressed('ArrowRight') ? 1 : 0) - (base.pressed('KeyQ') || base.pressed('ArrowLeft') ? 1 : 0)
       return Math.max(-1, Math.min(1, k + pad.rx))
     },
     get locked() {
@@ -208,7 +239,10 @@ export function createControls(canvas, touchRoot) {
     },
     /** Movement { x, y } -1..1, y forward. */
     move() {
-      const m = base.move
+      // the arrows look in this game, so walking is W/A/S/D and the sticks only
+      let m = base.move
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].some((k) => base.pressed(k)))
+        m = { x: (base.pressed('KeyD') ? 1 : 0) - (base.pressed('KeyA') ? 1 : 0), y: (base.pressed('KeyW') ? 1 : 0) - (base.pressed('KeyS') ? 1 : 0) }
       const x = m.x + pad.move.x
       const y = m.y + pad.move.y
       const len = Math.max(1, Math.hypot(x, y))

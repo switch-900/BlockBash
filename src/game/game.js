@@ -70,6 +70,7 @@ export async function startGame(opts) {
   const hud = createHud()
   const controls = createControls(renderer.domElement, document.getElementById('touch'))
   controls.scheme = opts.controls || 'classic'
+  controls.aimToggle = !!opts.aimToggle
   // classic aim mode: a free crosshair in screen fractions (-1..1), the view pans at the edges
   const aimCH = { x: 0, y: 0 }
   let aimMode = false
@@ -507,6 +508,7 @@ export async function startGame(opts) {
     const wname = d.w >= 0 && WEAPONS[d.w] ? WEAPONS[d.w].name : 'FALL'
     hud.kill(killer ? nameOf(killer) : null, nameOf(vid), wname, !!d.hs, { k: colorOf(killer), v: colorOf(vid) })
     if (killer === myId) hud.message(`TOOK OUT ${escapeHtml(nameOf(vid))}${d.hs ? '<div class="small">HEADSHOT</div>' : ''}`, 1600)
+    if (vid === myId) controls.dropAim()
     if (vid === myId) hud.message(killer ? `TAKEN OUT BY ${escapeHtml(nameOf(killer))}` : 'YOU FELL', RESPAWN_MS)
     if (v && v !== me) play('die', soundAt(v.body))
     if (mode.id === 'ctk' && isHost())
@@ -1155,7 +1157,7 @@ export async function startGame(opts) {
       const goal = mode.id === 'ctk' ? `STEAL THE ${me.team >= 0 ? TEAMS[1 - me.team].name : ''} KEY · ${mode.limit} CAPTURES` : mode.id === 'tdm' ? `TEAM TO ${mode.limit} TAKEDOWNS` : `FIRST TO ${mode.limit} TAKEDOWNS`
       const status = teams ? `YOU: ${me.team >= 0 ? TEAMS[me.team].name : '—'} · ${teamScore[0]}-${teamScore[1]}` : `YOU: ${mine?.k ?? 0} TAKEDOWNS`
       const netLine = `${opts.room ? `${opts.room} · ` : ''}${room ? `${room.size} LINKED` : 'OFFLINE'}`
-      return { room: opts.room, net: netLine, hp: me.hp, ar: me.armor, clock, live: !solo(), map: def.name, mode: mode.name, goal, status, rows, teams, teamScore, ctk: mode.id === 'ctk', controls: controls.scheme, sens: opts.sens ?? 1, aimAssist: !!opts.aimAssist, invert: !!opts.invert, music: opts.music !== false }
+      return { room: opts.room, net: netLine, hp: me.hp, ar: me.armor, clock, live: !solo(), map: def.name, mode: mode.name, goal, status, rows, teams, teamScore, ctk: mode.id === 'ctk', controls: controls.scheme, sens: opts.sens ?? 1, aimAssist: !!opts.aimAssist, aimToggle: !!opts.aimToggle, invert: !!opts.invert, music: opts.music !== false }
     },
     resume() {
       controls.state.gadget = false
@@ -1182,6 +1184,7 @@ export async function startGame(opts) {
     set(k, v) {
       opts[k] = v
       if (k === 'controls') controls.scheme = v
+      if (k === 'aimToggle') controls.aimToggle = v
       if (k === 'music') setMusic(v)
     },
     sound: (n) => play(n),
@@ -1200,6 +1203,7 @@ export async function startGame(opts) {
   let fireHeld = false
   let gadgetT = 0
   let stepT = 0
+  let keyRamp = 0
   let hostT = 0
   let targetT = 0
   let bob = 0
@@ -1236,21 +1240,34 @@ export async function startGame(opts) {
         const m = controls.move()
         let fwd = m.y
         let side = m.x
+        const arrows = controls.arrows()
+        const inv = opts.invert ? -1 : 1
+        const slow = zoomed ? 0.3 : 1 // through the scope, keys and sticks turn gently
+        // keys are all-or-nothing: they start slow for small corrections and build up when held
+        const keyX = clamp(controls.keyTurn() + arrows.x, -1, 1)
+        keyRamp = keyX || arrows.y ? Math.min(1, keyRamp + dt * 2.2) : 0
+        const kr = 0.35 + 0.65 * keyRamp
         if (classic) {
           // the stick (and W/A/S/D) walks and side-steps; turning is the mouse, the
-          // right thumb, the right stick or Q/E
+          // right thumb, the right stick, the arrows or Q/E
           if (aimMode && !zoomed) {
-            // aiming on the move: the left stick keeps walking, the right stick
-            // steers the crosshair (the right thumb and the mouse already do)
-            aimCH.x += controls.pad.rx * 1.5 * dt
-            aimCH.y -= controls.pad.ry * 1.5 * dt * (opts.invert ? -1 : 1)
+            // aiming on the move: the left stick keeps walking, the right stick or
+            // the arrows steer the crosshair (the right thumb and the mouse already do)
+            aimCH.x += (controls.pad.rx + arrows.x * kr) * 1.5 * dt
+            aimCH.y -= (controls.pad.ry + arrows.y * kr) * 1.5 * dt * inv
             me.yaw -= controls.keyTurn() * 1.2 * dt
           } else {
-            me.yaw -= controls.turn() * 2.7 * dt
-            if (controls.pad.ry) me.pitch = clamp(me.pitch - controls.pad.ry * 1.9 * dt * (opts.invert ? -1 : 1), -1.45, 1.45)
+            me.yaw -= clamp(keyX * kr + controls.pad.rx, -1, 1) * 2.7 * dt * slow
+            const ly = controls.pad.ry + arrows.y * kr
+            if (ly) me.pitch = clamp(me.pitch - ly * 1.9 * dt * inv * slow, -1.45, 1.45)
           }
           controls.take('jumpQueued')
-        } else if (controls.take('jumpQueued') && me.body.ground) (me.body.vy = 6.6), (me.body.ground = false)
+        } else {
+          // modern: the arrows look too, for a laptop without a mouse
+          if (arrows.x) me.yaw -= arrows.x * kr * 2.7 * dt * slow
+          if (arrows.y) me.pitch = clamp(me.pitch - arrows.y * kr * 1.9 * dt * inv * slow, -1.45, 1.45)
+          if (controls.take('jumpQueued') && me.body.ground) (me.body.vy = 6.6), (me.body.ground = false)
+        }
         const speed = (controls.walk() ? 3 : 6.2) * (zoomed ? 0.6 : aimMode ? 0.65 : 1)
         const fx_ = -Math.sin(me.yaw)
         const fz = -Math.cos(me.yaw)
@@ -1267,10 +1284,10 @@ export async function startGame(opts) {
         if (controls.take('reloadQueued')) startReload(me)
         finishReload(me)
         const w = WEAPONS[me.wi]
-        const firing = controls.state.fire && match.phase === 'live'
+        const firing = controls.firing() && match.phase === 'live'
         const repeat = w.auto || controls.state.usedTouch || controls.state.usedPad
         if (firing && (repeat || !fireHeld) && fire(me)) hud.activity()
-        fireHeld = controls.state.fire
+        fireHeld = controls.firing()
         checkPickups(me)
         checkKeys(me)
       } else {

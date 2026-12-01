@@ -62,6 +62,7 @@ export function createGadget(root, api) {
       items: [
         [`LOOK SPEED ${d.sens.toFixed(1)}`, () => api.set('sens', d.sens >= 3 ? 0.4 : Math.round((d.sens + 0.2) * 10) / 10)],
         [`AUTO-AIM ${d.aimAssist ? 'ON' : 'OFF'}`, () => api.set('aimAssist', !d.aimAssist)],
+        [`AIM BUTTON: ${d.aimToggle ? 'TOGGLE' : 'HOLD'}`, () => api.set('aimToggle', !d.aimToggle)],
         [`INVERT LOOK ${d.invert ? 'ON' : 'OFF'}`, () => api.set('invert', !d.invert)],
         [`MUSIC ${d.music ? 'ON' : 'OFF'}`, () => api.set('music', !d.music)],
         ['BACK', () => go('main')],
