@@ -1174,22 +1174,22 @@ export async function startGame(opts) {
         const m = controls.move()
         let fwd = m.y
         let side = m.x
-        const thumbs = controls.state.usedTouch || controls.state.usedPad
         if (classic) {
           // the stick (and W/A/S/D) walks and side-steps; turning is the mouse, the
           // right thumb, the right stick or Q/E
-          if (aimMode && !zoomed && thumbs) {
-            // holding aim, the left stick steers the crosshair instead
-            aimCH.x += m.x * 1.5 * dt
-            aimCH.y += m.y * 1.5 * dt
-            fwd = 0
-            side = 0
+          if (aimMode && !zoomed) {
+            // aiming on the move: the left stick keeps walking, the right stick
+            // steers the crosshair (the right thumb and the mouse already do)
+            aimCH.x += controls.pad.rx * 1.5 * dt
+            aimCH.y -= controls.pad.ry * 1.5 * dt * (opts.invert ? -1 : 1)
+            me.yaw -= controls.keyTurn() * 1.2 * dt
+          } else {
+            me.yaw -= controls.turn() * 2.7 * dt
+            if (controls.pad.ry) me.pitch = clamp(me.pitch - controls.pad.ry * 1.9 * dt * (opts.invert ? -1 : 1), -1.45, 1.45)
           }
-          me.yaw -= controls.turn() * (aimMode ? 1.2 : 2.7) * dt
-          if (controls.pad.ry) me.pitch = clamp(me.pitch - controls.pad.ry * 1.9 * dt * (opts.invert ? -1 : 1), -1.45, 1.45)
           controls.take('jumpQueued')
         } else if (controls.take('jumpQueued') && me.body.ground) (me.body.vy = 6.6), (me.body.ground = false)
-        const speed = (controls.walk() ? 3 : 6.2) * (zoomed ? 0.55 : aimMode ? 0.45 : 1)
+        const speed = (controls.walk() ? 3 : 6.2) * (zoomed ? 0.6 : aimMode ? 0.65 : 1)
         const fx_ = -Math.sin(me.yaw)
         const fz = -Math.cos(me.yaw)
         const rx = Math.cos(me.yaw)

@@ -184,6 +184,8 @@ export function createControls(canvas, touchRoot) {
     },
     /** Classic aim mode is held: right mouse, the AIM button or the left trigger. */
     aiming: () => scheme === 'classic' && (state.aimHold || pad.aim),
+    /** Q / E alone, -1..1: turning while the right stick steers the crosshair. */
+    keyTurn: () => (base.pressed('KeyE') ? 1 : 0) - (base.pressed('KeyQ') ? 1 : 0),
     /** Classic turning, -1..1 (positive turns right): Q / E keys and the right stick across. */
     turn() {
       const k = (base.pressed('KeyE') ? 1 : 0) - (base.pressed('KeyQ') ? 1 : 0)
