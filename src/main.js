@@ -7,7 +7,7 @@
 
 import fontUrl from 'ord-url:font-press-start-2p'
 import { ord } from './stack/index.js'
-import { GAME, MODES } from './config.js'
+import { GAME, MODES, parseRoomCode } from './config.js'
 import { MAPS } from './game/maps.js'
 import { startGame } from './game/game.js'
 import { initAudio, setMusic, play } from './game/audio.js'
@@ -28,7 +28,7 @@ const settings = {
   map: pick(params.get('map'), Object.keys(MAPS), 'foundry'),
   mode: pick(params.get('mode'), Object.keys(MODES), 'ffa'),
   nick: (params.get('nick') || 'AGENT ' + AGENT_NAMES[Math.floor(Math.random() * AGENT_NAMES.length)]).toUpperCase().slice(0, 14),
-  room: (params.get('room') || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16),
+  room: (params.get('room') || '').toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 16),
   bots: Math.max(0, Math.min(7, Number(params.get('bots') ?? 3) || 0)),
   difficulty: pick(params.get('difficulty'), ['easy', 'normal', 'hard'], 'normal'),
   lowres: flag('lowres', false),
@@ -43,6 +43,10 @@ const settings = {
   sens: Math.max(0.2, Math.min(4, Number(params.get('sens') ?? 1) || 1)),
   mesh: params.get('mesh') === 'local' ? 'local' : undefined,
 }
+
+// a friend's room code carries the map and mode
+const invited = parseRoomCode(settings.room)
+if (invited) Object.assign(settings, invited)
 
 // the pixel font is inscribed on chain; fall back to monospace if it cannot load
 try {
@@ -61,7 +65,8 @@ ord.blockheight().then((h) => ((height = h), ledger.shown && ledger.render())).c
 /** Race a promise against a timeout and a "play offline" button. */
 function waitFor(promise) {
   load.classList.remove('hidden')
-  load.innerHTML = `<div>LINKING TO LUMAMESH…</div><button>PLAY OFFLINE</button>`
+  const where = settings.room ? `<div class="small">ROOM ${settings.room.replace(/[^A-Z0-9_-]/g, '')}</div>` : ''
+  load.innerHTML = `<div>LINKING TO LUMAMESH…</div>${where}<button>PLAY OFFLINE</button>`
   return new Promise((resolve, reject) => {
     const done = (fn, v) => {
       clearTimeout(timer)

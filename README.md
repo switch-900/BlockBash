@@ -12,19 +12,20 @@ A late-90s console-style spy shooter that lives on Bitcoin, built on the Nexus S
 - **Opening:** the start screen is the hash tunnel itself, turning slowly under the title and PRESS START, with a white disc bearing a black Bitcoin B at the far end. Pressing start dives down the tunnel and flies through it into an open white space, where Satoshi stands with his pistol as the title lands. Any tap, key or button skips it.
 - **Menu:** the mission ledger, an open accounting ledger on a desk. Missions and modes are ledger entries, and the chosen one is marked with a highlighter. A greyscale photo shot from the real map is taped in with its briefing, the agent stands on a turntable, and you start with a red SIGN & DEPLOY stamp.
 - **Classic controls (the default):** the left stick or W/A/S/D walks and side-steps, and the mouse, your right thumb, the right stick or Q/E turns, and holding aim (right mouse, the AIM button or the left trigger) gives a free crosshair that pans the view at the screen edges. You keep walking and side-stepping while you aim, a little slower; the crosshair moves with the mouse, your right thumb or the right stick. Auto-aim has a wide vertical window and there is no jumping. Legs take 0.6x damage, heads 2x, and armour soaks hits before health. **Modern** controls (free look, jump, zoom toggle) are an option.
+- **Playing friends:** in the ledger, NEW CODE makes a six-character room code and INVITE A FRIEND shares it (the phone's share sheet, or the clipboard on a computer). The last two letters carry the map and mode, so a friend who opens the invite link or types the code lands on the same map and mode in the same private room. The code changes with the ledger when you pick another map or mode. In a match, the score line shows the room code and how many players are linked, the feed says who joined and who left, and the pause gadget has INVITE A FRIEND too. Bots fill in until a friend arrives.
 - **Pause gadget:** a COLD KEY signing device raised into view, with a mono screen, battery bars for health and armour, and two buttons on top (press both to confirm, or tap a line). It holds resume, objective, scores, controls, options and abort, and freezes the match when you play solo.
 - **HUD:** a minimal pixel HUD that fades out a few seconds after you stop fighting. Ammo shows as a row of rounds and damage flashes the screen edge.
 - **Size:** the built file is about 53 KB after brotli.
 
 ### Address options
 
-`?map=foundry|vault|exchange|relay` `?mode=ffa|tdm|ctk` `?nick=alice` `?room=code` (a private room) `?bots=0-7` `?go` (skip the menu) `?agent=satoshi|miner|cypher|whale|runner|guard|courier|dev` `?avatars=0` (no VRM) `?controls=modern` `?intro=0` (skip the opening) `?lowres=1` (retro 240p) `?wobble=1`
+`?map=foundry|vault|exchange|relay` `?mode=ffa|tdm|ctk` `?nick=alice` `?room=code` (a private room; a room code such as `Q4K7FA` also sets the map and mode) `?bots=0-7` `?go` (skip the menu) `?agent=satoshi|miner|cypher|whale|runner|guard|courier|dev` `?avatars=0` (no VRM) `?controls=modern` `?intro=0` (skip the opening) `?lowres=1` (retro 240p) `?wobble=1`
 
 `?mesh=local` tests multiplayer between two tabs of one browser, with no relay.
 
 ### How multiplayer works
 
-Each player simulates themselves and sends its state 20 times a second. A shooter reports its own hits. The host settles key pickups, captures and match timing. The host is the player in the newest match, with ties going to the lowest id, and another player takes over if the host leaves. There is no anti-cheat: a modified client could claim hits it did not make.
+Players with the same map, mode and room code share a Lumamesh room, and the room code is also its secret. With no code, everyone on the same map and mode meets in a public room. Each player simulates themselves and sends its state 20 times a second. A shooter reports its own hits. The host settles key pickups, captures and match timing. The host is the player in the newest match, with ties going to the lowest id, and another player takes over if the host leaves. At the start of a team match everyone takes alternate sides by player id, so two friends are always on opposite teams; a player who joins a match already running goes to the smaller side. If the relay cannot be reached when you deploy, the match starts with bots and the game keeps trying to link every ten seconds; when it links, your score carries over. There is no anti-cheat: a modified client could claim hits it did not make.
 
 ### Tested and not tested
 
@@ -33,7 +34,8 @@ Each player simulates themselves and sends its state 20 times a second. A shoote
 - all four maps;
 - bots;
 - the built file under ord's security policy;
-- two-tab multiplayer in all three modes (sync, takedowns, key take and capture);
+- two-tab multiplayer in all three modes (sync, takedowns, key take and capture), with friends on opposite teams;
+- room codes: making one, following the ledger, typing one in, opening an invite link, two tabs meeting through a code, join and leave notes, and linking late after the relay was down at the start;
 - the avatar code path.
 
 My sandbox could not reach ordinals.com, so the avatar path ran with a sample VRM and a one-bone VRMA in place of the inscriptions.

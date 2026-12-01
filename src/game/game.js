@@ -14,6 +14,7 @@ import { createControls } from './controls.js'
 import { createHud, boardHtml } from './hud.js'
 import { play, initAudio, setMusic } from './audio.js'
 import { createGadget } from './gadget.js'
+import { shareInvite } from '../invite.js'
 import { localMesh } from './localmesh.js'
 import { makeBrain, think } from './bots.js'
 import { loadAvatarKit, makeVrmAgent } from './avatar.js'
@@ -283,12 +284,24 @@ export async function startGame(opts) {
     }
   }
 
+  // Joining a match already running: take the smaller side. The host's sync
+  // lists every player's team, which is known before their positions arrive.
   function chooseTeam() {
     if (!teams) return -1
+    const side = new Map()
+    for (const s of scores.values()) if (s.id !== myId && !s.bot && s.team >= 0 && (!room || room.peers.has(s.id))) side.set(s.id, s.team)
+    for (const a of actors.values()) if (a !== me && a.team >= 0 && a.kind !== 'bot') side.set(a.id, a.team)
     const count = [0, 0]
-    for (const a of actors.values()) if (a !== me && a.team >= 0 && a.kind !== 'bot') count[a.team]++
+    for (const t of side.values()) count[t]++
     if (count[0] !== count[1]) return count[0] < count[1] ? 0 : 1
     return rand() < 0.5 ? 0 : 1
+  }
+  // A new match: everyone in the room sorts the same ids and takes alternate
+  // sides, so two friends never land on the same team by chance.
+  function teamBySeat() {
+    if (!teams) return -1
+    const ids = [myId, ...(room ? room.peers.keys() : [])].sort()
+    return ids.indexOf(myId) % 2
   }
   function setMyTeam(t) {
     me.team = t
@@ -343,6 +356,7 @@ export async function startGame(opts) {
   }
   function hostStart(m) {
     const left = mode.minutes * 60000
+    setMyTeam(teamBySeat())
     resetMatch(m, left)
     send('start', { m, left })
   }
@@ -405,7 +419,7 @@ export async function startGame(opts) {
       pk: picks.map((p) => Math.max(0, Math.round(p.readyAt - now()))),
     }
   }
-  function adopt(d) {
+  function adopt(d, starting = false) {
     const fresh = !synced || d.m !== match.m
     if (synced && d.m < match.m) return
     if (bots.length) removeBots()
@@ -422,7 +436,7 @@ export async function startGame(opts) {
     if (d.ks) unpackKeys(d.ks)
     if (d.pk) d.pk.forEach((ms, i) => picks[i] && (picks[i].readyAt = now() + ms))
     if (fresh) {
-      setMyTeam(chooseTeam())
+      setMyTeam(starting ? teamBySeat() : chooseTeam())
       sc(myId).nick = nick
       respawn(me)
       play('start')
@@ -947,21 +961,60 @@ export async function startGame(opts) {
   }
 
   // ---------------------------------------------------------------- network
-  const net = { status: 'OFFLINE' }
-  async function connect() {
-    const roomId = `${GAME.name}-${def.id}-${mode.id}${opts.room ? '-' + opts.room : ''}`
+  const net = { status: 'OFFLINE', offlineByChoice: false }
+  const roomId = `${GAME.name}-${def.id}-${mode.id}${opts.room ? '-' + opts.room : ''}`
+  const nickOf = (p) => (p?.nick || actors.get(p?.id)?.nick || 'AN AGENT').toUpperCase().slice(0, 14)
+
+  /** Try to join the Lumamesh room. overlay: show the LINKING screen with its PLAY OFFLINE button. */
+  async function tryJoin(overlay) {
     const mesh = opts.mesh === 'local' ? localMesh() : undefined
+    const joining = joinRoom(roomId, { nick, secret: opts.room || undefined, hz: 20, delayMs: 100, mesh })
     try {
-      room = await opts.waitFor(joinRoom(roomId, { nick, secret: opts.room || undefined, hz: 20, delayMs: 100, mesh }))
+      if (overlay) return await opts.waitFor(joining)
+      return await Promise.race([joining, new Promise((_, no) => setTimeout(() => no(new Error('timed out')), 15000))])
     } catch (err) {
-      console.warn('[net] playing offline:', err?.message || err)
-      room = null
+      console.warn('[net] not linked:', err?.message || err)
+      if (/offline by choice/.test(err?.message)) net.offlineByChoice = true
+      // a join that answers after we gave up must not linger in the room as a silent player
+      joining.then((late) => late?.leave?.(), () => {})
+      return null
     }
-    if (!room) return
+  }
+
+  async function connect() {
+    const r = await tryJoin(true)
+    if (r) attach(r)
+    else if (!net.offlineByChoice) retryLater()
+  }
+
+  // If the relay was slow or down, keep trying quietly; the match carries on with bots meanwhile.
+  function retryLater() {
+    setTimeout(async () => {
+      if (room) return
+      const r = await tryJoin(false)
+      if (r) {
+        attach(r)
+        hud.note('LINKED TO LUMAMESH')
+      } else retryLater()
+    }, 10000)
+  }
+
+  function attach(r) {
+    room = r
+    const old = myId
     myId = room.id
-    actors.delete('me')
+    // you were 'me' while offline: carry your score and anything you hold over to your network id
+    actors.delete(old)
     me.id = myId
     actors.set(myId, me)
+    if (scores.has(old)) {
+      const s = scores.get(old)
+      scores.delete(old)
+      s.id = myId
+      scores.set(myId, s)
+    }
+    for (const K of keys) if (K.by === old) K.by = myId
+    for (const M of mines.values()) if (M.by === old) M.by = myId
     room.on('hit', (d, from) => d?.to === myId && damage(me, Number(d.d) || 0, from, d.w, !!d.hs))
     room.on('die', (d, from) => d && onDie(from, d))
     room.on('pick', (d) => {
@@ -969,7 +1022,7 @@ export async function startGame(opts) {
       if (p) p.readyAt = now() + PICKUP_RESPAWN[p.kind] * 1000
     })
     room.on('sync', (d) => d?.to === myId && adopt(d))
-    room.on('start', (d) => d && adopt({ m: d.m, ph: 'live', left: d.left, sc: [], ts: [0, 0], ks: null, pk: picks.map(() => 0) }))
+    room.on('start', (d) => d && adopt({ m: d.m, ph: 'live', left: d.left, sc: [], ts: [0, 0], ks: null, pk: picks.map(() => 0) }, true))
     room.on('end', (d) => d?.m === match.m && endMatch(d.w))
     room.on('keys', (d) => d?.ks && applyKeys(d, false))
     room.on('kreq', (d, from) => d && isHost() && hostKey(from, d.a, d.k))
@@ -977,6 +1030,7 @@ export async function startGame(opts) {
     room.on('boom', (d) => d?.i && detonate(String(d.i)))
     room.on('leave', (p) => {
       const a = actors.get(p.id)
+      hud.note(`${nickOf(p)} LEFT`)
       if (a) dropActor(a)
       if (mode.id === 'ctk' && isHost())
         keys.forEach((K, k) => {
@@ -984,7 +1038,11 @@ export async function startGame(opts) {
         })
       scores.delete(p.id)
     })
-    room.on('join', () => (lastPeerAt = now()))
+    room.on('join', (p) => {
+      lastPeerAt = now()
+      hud.note(`${nickOf(p)} JOINED`)
+      play('pickup')
+    })
   }
 
   function syncRemotes(dt) {
@@ -1096,7 +1154,8 @@ export async function startGame(opts) {
       const mine = scores.get(myId)
       const goal = mode.id === 'ctk' ? `STEAL THE ${me.team >= 0 ? TEAMS[1 - me.team].name : ''} KEY · ${mode.limit} CAPTURES` : mode.id === 'tdm' ? `TEAM TO ${mode.limit} TAKEDOWNS` : `FIRST TO ${mode.limit} TAKEDOWNS`
       const status = teams ? `YOU: ${me.team >= 0 ? TEAMS[me.team].name : '—'} · ${teamScore[0]}-${teamScore[1]}` : `YOU: ${mine?.k ?? 0} TAKEDOWNS`
-      return { hp: me.hp, ar: me.armor, clock, live: !solo(), map: def.name, mode: mode.name, goal, status, rows, teams, teamScore, ctk: mode.id === 'ctk', controls: controls.scheme, sens: opts.sens ?? 1, aimAssist: !!opts.aimAssist, invert: !!opts.invert, music: opts.music !== false }
+      const netLine = `${opts.room ? `${opts.room} · ` : ''}${room ? `${room.size} LINKED` : 'OFFLINE'}`
+      return { room: opts.room, net: netLine, hp: me.hp, ar: me.armor, clock, live: !solo(), map: def.name, mode: mode.name, goal, status, rows, teams, teamScore, ctk: mode.id === 'ctk', controls: controls.scheme, sens: opts.sens ?? 1, aimAssist: !!opts.aimAssist, invert: !!opts.invert, music: opts.music !== false }
     },
     resume() {
       controls.state.gadget = false
@@ -1111,6 +1170,9 @@ export async function startGame(opts) {
         for (const a of actors.values()) for (const k of ['deadAt', 'protectUntil', 'nextFire', 'reloadUntil', 'swapUntil']) if (a[k]) a[k] += d
       }
       if (!touchUi) controls.lock()
+    },
+    invite() {
+      shareInvite(opts.room, def.id, mode.id).then((note) => note && hud.message(`${note}<div class="small">ROOM ${escapeHtml(opts.room)}</div>`, 2500))
     },
     abort() {
       const q = new URLSearchParams({ map: def.id, mode: mode.id, nick, bots: opts.bots ?? 3, intro: '0' })
@@ -1451,13 +1513,14 @@ export async function startGame(opts) {
     const mm = Math.floor(left / 60000)
     const ss = String(Math.floor((left % 60000) / 1000)).padStart(2, '0')
     const clock = match.phase === 'wait' ? 'LINKING…' : `${mm}:${ss}`
+    const linked = `${opts.room ? ` · ROOM ${escapeHtml(opts.room)}` : ''}${room ? ` · ${room.size} LINKED` : ' · OFFLINE'}`
     if (teams) {
       const unit = mode.id === 'ctk' ? ' / ' + mode.limit : ' / ' + mode.limit
-      return `<span style="color:${TEAMS[0].css}">${TEAMS[0].name} ${teamScore[0]}</span> &nbsp;${clock}&nbsp; <span style="color:${TEAMS[1].css}">${teamScore[1]} ${TEAMS[1].name}</span><div class="sub">${mode.short}${unit} · ${def.name}${me.team >= 0 ? ` · YOU: <span style="color:${TEAMS[me.team].css}">${TEAMS[me.team].name}</span>` : ''}</div>`
+      return `<span style="color:${TEAMS[0].css}">${TEAMS[0].name} ${teamScore[0]}</span> &nbsp;${clock}&nbsp; <span style="color:${TEAMS[1].css}">${teamScore[1]} ${TEAMS[1].name}</span><div class="sub">${mode.short}${unit}${linked}${me.team >= 0 ? ` · YOU: <span style="color:${TEAMS[me.team].css}">${TEAMS[me.team].name}</span>` : ''}</div>`
     }
     const mine = scores.get(myId)?.k ?? 0
     const top = [...scores.values()].filter((s) => actors.has(s.id) && s.id !== myId).sort((a, b) => b.k - a.k)[0]
-    return `YOU ${mine} &nbsp;${clock}&nbsp; ${top ? `${escapeHtml(top.nick)} ${top.k}` : '—'}<div class="sub">${mode.short} · FIRST TO ${mode.limit} · ${def.name}</div>`
+    return `YOU ${mine} &nbsp;${clock}&nbsp; ${top ? `${escapeHtml(top.nick)} ${top.k}` : '—'}<div class="sub">${mode.short} · FIRST TO ${mode.limit}${linked}</div>`
   }
   function keyLine() {
     return keys
@@ -1486,7 +1549,7 @@ export async function startGame(opts) {
     setTimeout(() => {
       if (!synced && !hostHasMatch()) {
         synced = true
-        setMyTeam(chooseTeam())
+        setMyTeam(teamBySeat())
         sc(myId)
         if (isHost()) hostStart(1)
         else resetMatch(1, mode.minutes * 60000)
@@ -1497,6 +1560,7 @@ export async function startGame(opts) {
     setMyTeam(teams ? 0 : -1)
     sc(myId)
     resetMatch(1, mode.minutes * 60000)
+    if (opts.room) setTimeout(() => hud.message(`ROOM ${escapeHtml(opts.room)}<div class="small">${room ? 'WAITING FOR FRIENDS · BOTS FILL IN' : 'NOT LINKED YET · RETRYING'}</div>`, 5000), 2700)
   }
   function hostHasMatch() {
     for (const p of room.peers.values()) if (latest(p)?.m > 0) return true
@@ -1520,7 +1584,7 @@ export async function startGame(opts) {
     get scores() {
       return scores
     },
-    debug: { level, picks, keys, teamScore, isHost, fire, setWeapon, respawn, bots, mines, flying, get kit() { return kit } },
+    debug: { level, picks, keys, teamScore, isHost, fire, setWeapon, respawn, bots, mines, flying, openGadget, get kit() { return kit } },
   }
 }
 

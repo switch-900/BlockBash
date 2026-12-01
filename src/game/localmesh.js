@@ -5,6 +5,8 @@
 export function localMesh() {
   return {
     async connect() {
+      // tests can hold the stand-in relay down to exercise reconnecting
+      if (globalThis.__meshDown) throw new Error('local mesh down (test)')
       const channels = []
       return {
         close() {

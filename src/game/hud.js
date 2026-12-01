@@ -113,6 +113,11 @@ export function createHud() {
       feed.unshift({ html: `${k}${w} <span style="color:${colors.v}">${esc(victim)}</span>`, at: performance.now() })
       feed.length = Math.min(feed.length, 5)
     },
+    /** A plain line in the feed: who joined, who left. */
+    note(text) {
+      feed.unshift({ html: `<span style="color:#9fd4ff">${esc(text)}</span>`, at: performance.now() })
+      feed.length = Math.min(feed.length, 5)
+    },
     message(html, ms = 2500) {
       set('msg', el.msg, html)
       msgUntil = performance.now() + ms

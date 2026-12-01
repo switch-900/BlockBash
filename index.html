@@ -83,6 +83,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;color:var(--ink);
 #menu .resume{display:none}#menu.paused .resume{display:inline-block}#menu.paused #go{display:none}
 #load{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;background:#07080b;font-size:12px;pointer-events:auto}
 #load button{font:inherit;font-size:11px;background:none;color:#aaa;border:2px solid #444;padding:8px 14px;cursor:pointer}
+#load .small{font-size:10px;color:#9fd4ff;letter-spacing:.1em}
 /* phones: keep the HUD clear of the touch buttons and of each other */
 .touch #net{display:none}
 .touch #ammo{left:calc(var(--u)*8);right:auto;text-align:left;bottom:calc(var(--u)*36)}
@@ -199,6 +200,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;color:var(--ink);
 .lg-role{font-size:12px;font-style:italic;color:#4a3a2a;line-height:20px;min-height:40px}
 .lg-line{display:flex;gap:8px;align-items:baseline;font-size:11px;font-weight:bold;color:#2f5a52;letter-spacing:.08em;margin-top:6px}
 .lg-line input{flex:1;min-width:0;background:none;border:0;border-bottom:1px solid #231a12;font:inherit;font-size:15px;color:#1a1a6a;text-transform:uppercase;padding:2px 4px;outline:none}
+.lg-room{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+.lg-room button{font:inherit;font-size:10px;font-weight:bold;letter-spacing:.08em;color:#2f5a52;background:none;border:1px solid #2f5a52;padding:4px 8px;cursor:pointer;border-radius:2px}
+.lg-room button:hover{background:rgba(47,90,82,.12)}
+.lg-room-note{flex-basis:100%;font-size:10px;font-style:italic;color:#6b5a40;min-height:13px}
 #menu .lg-stamp{display:block;margin:14px 6px 0 auto;box-shadow:none;position:relative;right:auto;bottom:auto;background:none;border:4px double #b8261c;color:#b8261c;font-family:var(--font);font-size:13px;padding:12px 16px;transform:rotate(-7deg);cursor:pointer;letter-spacing:.06em;opacity:.92;mix-blend-mode:multiply;transition:transform .12s}
 #menu .lg-stamp span{display:block}
 #menu .lg-stamp:hover{transform:rotate(-7deg) scale(1.05)}

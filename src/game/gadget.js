@@ -40,6 +40,7 @@ export function createGadget(root, api) {
         ['RESUME', () => close()],
         ['OBJECTIVE', () => go('obj')],
         ['SCORES', () => go('scores')],
+        ...(d.room ? [['INVITE A FRIEND', () => api.invite()]] : []),
         [`CONTROLS: ${d.controls.toUpperCase()}`, () => api.set('controls', d.controls === 'classic' ? 'modern' : 'classic')],
         ['OPTIONS', () => go('opts')],
         ['ABORT MISSION', () => go('abort')],
@@ -47,7 +48,7 @@ export function createGadget(root, api) {
     }),
     obj: (d) => ({
       title: 'OBJECTIVE',
-      text: [d.map, d.mode, d.goal, `TIME ${d.clock}`, d.status],
+      text: [d.map, d.mode, d.goal, `TIME ${d.clock}`, d.status, d.net],
       items: [['BACK', () => go('main')]],
     }),
     scores: (d) => ({

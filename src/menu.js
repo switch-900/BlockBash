@@ -5,7 +5,8 @@
 
 import * as THREE from 'three'
 import { createEngine } from './stack/index.js'
-import { GAME, MODES } from './config.js'
+import { GAME, MODES, makeRoomCode, parseRoomCode, ROOM_MAPS, ROOM_MODES } from './config.js'
+import { shareInvite } from './invite.js'
 import { MAPS } from './game/maps.js'
 import { buildLevel } from './game/level.js'
 import { makeSky } from './game/game.js'
@@ -23,6 +24,20 @@ export function createMenu({ root, settings, height, onDeploy }) {
   const mapIds = Object.keys(MAPS)
   const modeIds = Object.keys(MODES)
   const check = (k, label) => `<button class="lg-note" data-tog="${k}">[${settings[k] ? 'X' : '&nbsp;'}] ${label}</button>`
+
+  let inviteNote = ''
+  function roomNote() {
+    if (inviteNote) return inviteNote
+    if (!settings.room) return 'PUBLIC ROOM · ANYONE ON THIS MAP + MODE'
+    return parseRoomCode(settings.room) ? 'CODE SETS MAP + MODE' : 'SAME CODE · SAME MAP + MODE'
+  }
+  // a room code ends in the map and mode letters: keep it in step with the ledger
+  function syncCode() {
+    if (!parseRoomCode(settings.room)) return
+    const m = Object.keys(ROOM_MAPS).find((k) => ROOM_MAPS[k] === settings.map)
+    const d = Object.keys(ROOM_MODES).find((k) => ROOM_MODES[k] === settings.mode)
+    settings.room = settings.room.slice(0, 4) + m + d
+  }
 
   function render() {
     const m = MAPS[settings.map]
@@ -71,7 +86,8 @@ export function createMenu({ root, settings, height, onDeploy }) {
                 <div class="lg-pick"><button data-ch="-1" aria-label="Previous agent">◀</button><b>${esc(ch.name)}</b><button data-ch="1" aria-label="Next agent">▶</button></div>
                 <div class="lg-role">${esc(ch.role)}</div>
                 <label class="lg-line">CODE NAME <input id="nick" maxlength="14" value="${esc(settings.nick)}"></label>
-                <label class="lg-line">PRIVATE ROOM <input id="room" maxlength="16" placeholder="OPTIONAL" value="${esc(settings.room)}"></label>
+                <label class="lg-line">PRIVATE ROOM <input id="room" maxlength="16" placeholder="OPTIONAL" autocomplete="off" autocapitalize="characters" spellcheck="false" value="${esc(settings.room)}"></label>
+                <div class="lg-room"><button data-newcode>NEW CODE</button><button data-invite>INVITE A FRIEND</button><span class="lg-room-note">${esc(roomNote())}</span></div>
               </div>
             </div>
             <button class="lg-stamp" id="go"><span>SIGN &amp; DEPLOY</span></button>
@@ -91,8 +107,26 @@ export function createMenu({ root, settings, height, onDeploy }) {
     const t = e.target.closest('button')
     if (!t || !shown) return
     play('click')
-    if (t.dataset.map) settings.map = t.dataset.map
-    else if (t.dataset.mode) settings.mode = t.dataset.mode
+    if (t.dataset.map) (settings.map = t.dataset.map), syncCode()
+    else if (t.dataset.mode) (settings.mode = t.dataset.mode), syncCode()
+    else if (t.hasAttribute('data-newcode')) {
+      settings.room = makeRoomCode(settings.map, settings.mode)
+      inviteNote = ''
+    } else if (t.hasAttribute('data-invite')) {
+      if (!parseRoomCode(settings.room) && !settings.room) settings.room = makeRoomCode(settings.map, settings.mode)
+      render()
+      shareInvite(settings.room, settings.map, settings.mode).then((note) => {
+        inviteNote = note
+        const el = root.querySelector('.lg-room-note')
+        if (el) el.textContent = roomNote()
+        setTimeout(() => {
+          inviteNote = ''
+          const el = root.querySelector('.lg-room-note')
+          if (el) el.textContent = roomNote()
+        }, 4000)
+      })
+      return
+    }
     else if (t.dataset.tog) {
       settings[t.dataset.tog] = !settings[t.dataset.tog]
       if (t.dataset.tog === 'music') setMusic(settings.music)
@@ -109,7 +143,22 @@ export function createMenu({ root, settings, height, onDeploy }) {
   })
   root.addEventListener('input', (e) => {
     if (e.target.id === 'nick') settings.nick = e.target.value.toUpperCase().slice(0, 14)
-    if (e.target.id === 'room') settings.room = e.target.value.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16)
+    if (e.target.id === 'room') {
+      settings.room = e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 16)
+      const code = parseRoomCode(settings.room)
+      if (code && (code.map !== settings.map || code.mode !== settings.mode)) {
+        // a friend's code: jump the ledger to their map and mode
+        settings.map = code.map
+        settings.mode = code.mode
+        render()
+        const input = root.querySelector('#room')
+        input?.focus()
+        input?.setSelectionRange(input.value.length, input.value.length)
+      } else {
+        const el = root.querySelector('.lg-room-note')
+        if (el) el.textContent = roomNote()
+      }
+    }
   })
 
   function deploy(stamp) {

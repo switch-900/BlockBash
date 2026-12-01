@@ -19,3 +19,24 @@ export const TEAMS = [
   { name: 'ORANGE', color: 0xf7931a, css: '#f7931a' },
   { name: 'BLUE', color: 0x3a8dff, css: '#3a8dff' },
 ]
+
+// Room codes for playing friends: four random characters, then one letter for
+// the map and one for the mode, so whoever types the code lands on the same
+// map and mode in the same room. Example: Q4K7FA = Hashrate Foundry, Free For All.
+export const ROOM_MAPS = { F: 'foundry', V: 'vault', X: 'exchange', R: 'relay' }
+export const ROOM_MODES = { A: 'ffa', T: 'tdm', K: 'ctk' }
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+
+export function makeRoomCode(map, mode) {
+  let s = ''
+  for (let i = 0; i < 4; i++) s += CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]
+  const m = Object.keys(ROOM_MAPS).find((k) => ROOM_MAPS[k] === map) || 'F'
+  const d = Object.keys(ROOM_MODES).find((k) => ROOM_MODES[k] === mode) || 'A'
+  return s + m + d
+}
+
+/** The map and mode a room code carries, or null for a plain code. */
+export function parseRoomCode(code) {
+  const m = /^[A-Z0-9]{4}([FVXR])([ATK])$/.exec(String(code || '').toUpperCase())
+  return m ? { map: ROOM_MAPS[m[1]], mode: ROOM_MODES[m[2]] } : null
+}
