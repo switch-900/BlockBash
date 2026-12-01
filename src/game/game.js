@@ -1176,13 +1176,16 @@ export async function startGame(opts) {
         let side = m.x
         const thumbs = controls.state.usedTouch || controls.state.usedPad
         if (classic) {
-          // the stick walks and turns; strafing is its own control
-          side = controls.strafe()
+          // the stick (and W/A/S/D) walks and side-steps; turning is the mouse, the
+          // right thumb, the right stick or Q/E
           if (aimMode && !zoomed && thumbs) {
+            // holding aim, the left stick steers the crosshair instead
             aimCH.x += m.x * 1.5 * dt
             aimCH.y += m.y * 1.5 * dt
             fwd = 0
-          } else me.yaw -= m.x * (aimMode ? 1.2 : 2.7) * dt
+            side = 0
+          }
+          me.yaw -= controls.turn() * (aimMode ? 1.2 : 2.7) * dt
           if (controls.pad.ry) me.pitch = clamp(me.pitch - controls.pad.ry * 1.9 * dt * (opts.invert ? -1 : 1), -1.45, 1.45)
           controls.take('jumpQueued')
         } else if (controls.take('jumpQueued') && me.body.ground) (me.body.vy = 6.6), (me.body.ground = false)
